@@ -4,7 +4,7 @@ import secrets
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from .models import Account, Transfer
+from .models import Account, LedgerEntry, Transfer
 
 
 CENT = Decimal("0.01")
@@ -81,4 +81,10 @@ def create_sandbox_transfer(*, sender_id, recipient_number, amount, idempotency_
         reference="SP" + secrets.token_hex(10).upper(),
         narration=(narration or "").strip()[:140],
     )
+    LedgerEntry.objects.bulk_create([
+        LedgerEntry(transfer=transfer, account=sender, direction=LedgerEntry.Direction.DEBIT,
+                    amount=amount, balance_after=sender.balance),
+        LedgerEntry(transfer=transfer, account=recipient, direction=LedgerEntry.Direction.CREDIT,
+                    amount=amount, balance_after=recipient.balance),
+    ])
     return transfer, True
