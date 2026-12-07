@@ -51,7 +51,7 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
     ],
-    "DEFAULT_THROTTLE_RATES": {"anon": "60/min", "user": "120/min"},
+    "DEFAULT_THROTTLE_RATES": {"anon": "60/min", "user": "120/min", "registration": "5/hour"},
 }
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
