@@ -4,9 +4,10 @@ export type ApiUser = { id: number; username: string; email: string };
 export type AuthSession = { token: string; user: ApiUser; wallet: Wallet };
 export type Transfer = { id: number; reference: string; sender_account: string; recipient_account: string; amount: string; currency: string; narration: string; status: string; created_at: string };
 
-const apiBase = (process.env.NEXT_PUBLIC_SAUTI_PAY_API_URL ?? "").replace(/\\/$/, "");
+function getApiBase() { return (process.env.NEXT_PUBLIC_SAUTI_PAY_API_URL ?? "").replace(/\\/$/, ""); }
 
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+  const apiBase = getApiBase();
   if (!apiBase) throw new Error("API URL haijawekwa. Weka NEXT_PUBLIC_SAUTI_PAY_API_URL.");
   const headers = new Headers(options.headers);
   headers.set("Accept", "application/json");
