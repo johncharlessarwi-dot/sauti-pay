@@ -1,8 +1,11 @@
-from django.contrib.auth import get_user_model
-from rest_framework.test import APITestCase
-from rest_framework import status
+from decimal import Decimal
 
-from .models import Account
+from django.contrib.auth import get_user_model
+from rest_framework import status
+from rest_framework.authtoken.models import Token
+from rest_framework.test import APITestCase
+
+from .models import Account, LedgerEntry
 
 
 class RegistrationApiTests(APITestCase):
@@ -42,3 +45,36 @@ class RegistrationApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["balance"], "0.00")
         self.assertEqual(response.data["mode"], "sandbox")
+
+
+class TransferApiTests(APITestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        sender = user_model.objects.create_user(username="api-sender", password="StrongPass!2026")
+        recipient = user_model.objects.create_user(username="api-recipient", password="StrongPass!2026")
+        self.sender = Account.objects.create(owner=sender, account_number="API-SENDER", balance=Decimal("30000.00"))
+        self.recipient = Account.objects.create(owner=recipient, account_number="API-RECIPIENT", balance=Decimal("0.00"))
+        token = Token.objects.create(user=sender)
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
+
+    def test_transfer_api_debits_and_credits_wallets(self):
+        response = self.client.post(
+            "/api/v1/transfers/",
+            {"recipient_account": self.recipient.account_number, "amount": "7500.00", "narration": "Test transfer"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="api-transfer-001",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.sender.refresh_from_db()
+        self.recipient.refresh_from_db()
+        self.assertEqual(self.sender.balance, Decimal("22500.00"))
+        self.assertEqual(self.recipient.balance, Decimal("7500.00"))
+        self.assertEqual(LedgerEntry.objects.count(), 2)
+
+    def test_transfer_api_rejects_missing_idempotency_key(self):
+        response = self.client.post(
+            "/api/v1/transfers/",
+            {"recipient_account": self.recipient.account_number, "amount": "100.00"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
