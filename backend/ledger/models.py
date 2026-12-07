@@ -59,6 +59,14 @@ class Transfer(models.Model):
         return f"{self.reference}: {self.amount} {self.currency}"
 
 
+class LedgerEntryQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Ledger entries are immutable.")
+
+    def delete(self):
+        raise ValidationError("Ledger entries cannot be deleted.")
+
+
 class LedgerEntry(models.Model):
     class Direction(models.TextChoices):
         DEBIT = "debit", "Debit"
@@ -70,6 +78,8 @@ class LedgerEntry(models.Model):
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     balance_after = models.DecimalField(max_digits=14, decimal_places=2)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = LedgerEntryQuerySet.as_manager()
 
     class Meta:
         ordering = ["created_at", "pk"]
