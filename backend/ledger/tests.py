@@ -41,7 +41,7 @@ class SandboxTransferTests(TestCase):
 
     def test_ledger_entries_are_immutable(self):
         transfer, _ = self.transfer()
-        entry = LedgerEntry.objects.get(transfer=transfer)
+        entry = LedgerEntry.objects.filter(transfer=transfer, direction=LedgerEntry.Direction.DEBIT).get()
         entry.amount = Decimal("1.00")
         with self.assertRaises(ValidationError):
             entry.save()
