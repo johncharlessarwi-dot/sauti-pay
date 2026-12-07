@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from .models import Transfer
@@ -5,7 +7,7 @@ from .models import Transfer
 
 class TransferCreateSerializer(serializers.Serializer):
     recipient_account = serializers.CharField(max_length=24)
-    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0.01)
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
     narration = serializers.CharField(max_length=140, required=False, allow_blank=True)
 
 
