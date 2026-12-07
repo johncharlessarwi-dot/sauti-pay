@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { parseVoiceCommand } from "@/lib/voice-commands";
 import { applyDemoTransfer, formatTzs, validateDemoTransfer, type DemoTransaction } from "@/lib/transactions";
 
 type Language = "en" | "sw";
@@ -16,6 +17,7 @@ export default function Home() {
   const [amount, setAmount] = useState("10000");
   const [message, setMessage] = useState("");
   const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const [transactions, setTransactions] = useState<DemoTransaction[]>([
     { id: "sample-1", kind: "credit", amount: 50000, description: "Sample deposit", createdAt: "Today" },
     { id: "sample-2", kind: "debit", amount: 12000, description: "Sample payment", createdAt: "Yesterday" }
@@ -34,11 +36,11 @@ export default function Home() {
   }
 
   function runCommand(command: string) {
-    const value = command.toLowerCase();
-    if (value.includes("balance") || value.includes("salio")) {
+    const intent = parseVoiceCommand(command);
+    if (intent.type === "BALANCE_INQUIRY") {
       const answer = language === "sw" ? `Salio lako la majaribio ni ${balanceText}` : `Your demo balance is ${balanceText}`;
       setMessage(answer); speak(answer);
-    } else if (value.includes("history") || value.includes("historia") || value.includes("activity")) {
+    } else if (intent.type === "TRANSACTION_HISTORY") {
       const answer = language === "sw" ? "Unaweza kuona shughuli za majaribio hapa chini." : "Your sample activity is shown below.";
       setMessage(answer); speak(answer);
       document.getElementById("activity")?.focus();
@@ -50,14 +52,20 @@ export default function Home() {
 
   function startListening() {
     if (!SpeechRecognition) { setMessage(t.unsupported); speak(t.unsupported); return; }
-    const recognition = new SpeechRecognition();
-    recognition.lang = language === "sw" ? "sw-TZ" : "en-US";
-    recognition.interimResults = false;
-    recognition.onresult = (event) => runCommand(event.results[0][0].transcript);
-    recognition.onerror = () => setMessage(t.unsupported);
-    recognition.onend = () => setListening(false);
-    recognition.start();
-    setListening(true);
+    try {
+      const recognition = new SpeechRecognition();
+      recognitionRef.current = recognition;
+      recognition.lang = language === "sw" ? "sw-TZ" : "en-US";
+      recognition.interimResults = false;
+      recognition.onresult = (event) => runCommand(event.results[0][0].transcript);
+      recognition.onerror = () => setMessage(t.unsupported);
+      recognition.onend = () => { setListening(false); recognitionRef.current = null; };
+      recognition.start();
+      setListening(true);
+    } catch {
+      setListening(false);
+      setMessage(t.unsupported);
+    }
   }
 
   function transfer() {
@@ -92,7 +100,7 @@ export default function Home() {
         <article className="voice card">
           <div className="card-head"><span>{t.speak}</span><span className="voice-icon" aria-hidden="true">⌁</span></div>
           <p className="muted">{t.prompt}</p>
-          <button className="listen" onClick={startListening} disabled={listening}><span aria-hidden="true">🎙</span>{listening ? t.stop : t.listen}</button>
+          <button className="listen" onClick={() => listening ? recognitionRef.current?.stop() : startListening()} aria-pressed={listening}><span aria-hidden="true">🎙</span>{listening ? t.stop : t.listen}</button>
           <div className="typed-command"><label htmlFor="command">{language === "sw" ? "Au andika amri" : "Or type a command"}</label><form onSubmit={(e) => { e.preventDefault(); const input = new FormData(e.currentTarget).get("command"); if (typeof input === "string") runCommand(input); }}><input id="command" name="command" placeholder={language === "sw" ? "angalia salio" : "check my balance"} /><button aria-label="Run command">↗</button></form></div>
           {message && <p className="message" role="status" aria-live="polite">{message}</p>}
         </article>
@@ -122,4 +130,5 @@ type SpeechRecognitionLike = {
   onresult: ((event: { results: { [index: number]: { [index: number]: { transcript: string } } } }) => void) | null;
   onerror: (() => void) | null; onend: (() => void) | null;
   start(): void;
+  stop(): void;
 };
