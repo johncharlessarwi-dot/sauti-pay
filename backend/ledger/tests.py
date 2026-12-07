@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
-from .models import Account, Transfer
+from .models import Account, LedgerEntry, Transfer
 from .services import create_sandbox_transfer
 
 
@@ -36,6 +36,17 @@ class SandboxTransferTests(TestCase):
         self.assertEqual(self.sender.balance, Decimal("48749.50"))
         self.assertEqual(self.recipient.balance, Decimal("2250.50"))
         self.assertEqual(Transfer.objects.count(), 1)
+        self.assertEqual(LedgerEntry.objects.filter(transfer=transfer).count(), 2)
+        self.assertEqual(sum((entry.amount if entry.direction == LedgerEntry.Direction.CREDIT else -entry.amount) for entry in LedgerEntry.objects.filter(transfer=transfer)), Decimal("0.00"))
+
+    def test_ledger_entries_are_immutable(self):
+        transfer, _ = self.transfer()
+        entry = LedgerEntry.objects.get(transfer=transfer)
+        entry.amount = Decimal("1.00")
+        with self.assertRaises(ValidationError):
+            entry.save()
+        with self.assertRaises(ValidationError):
+            entry.delete()
 
     def test_same_idempotency_key_does_not_debit_twice(self):
         first, created = self.transfer()
