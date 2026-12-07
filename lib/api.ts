@@ -2,7 +2,7 @@ export type ApiError = { detail?: string | string[]; [key: string]: unknown };
 export type Wallet = { account_number: string; balance: string; currency: string; status?: string; mode: "sandbox" };
 export type ApiUser = { id: number; username: string; email: string };
 export type AuthSession = { token: string; user: ApiUser; wallet: Wallet };
-export type Transfer = { id: number; reference: string; sender_account: string; recipient_account: string; amount: string; currency: string; narration: string; status: string; created_at: string };
+export type Transfer = { id: string; reference: string; sender_account: string; recipient_account: string; amount: string; currency: string; narration: string; status: string; created_at: string };
 
 function getApiBase() { return (process.env.NEXT_PUBLIC_SAUTI_PAY_API_URL ?? "").replace(/\\/$/, ""); }
 
