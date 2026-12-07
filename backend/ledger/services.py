@@ -51,6 +51,12 @@ def create_sandbox_transfer(*, sender_id, recipient_number, amount, idempotency_
     }
     sender = locked.get(sender_id)
     recipient = locked.get(recipient.pk)
+    # Re-check after acquiring account locks to make concurrent retries idempotent.
+    existing = Transfer.objects.filter(idempotency_key=idempotency_key).first()
+    if existing:
+        if existing.sender_id != sender_id or existing.recipient_id != recipient.pk or existing.amount != amount:
+            raise ValidationError("Idempotency key was already used for a different request.")
+        return existing, False
     if sender is None:
         raise ValidationError("Sender account was not found.")
     if sender.pk == recipient.pk:
