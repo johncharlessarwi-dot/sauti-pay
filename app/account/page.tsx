@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { useState } from "react";
+import type { FormEvent } from "react";
 import { getTransfers, getWallet, login, register, sendSandboxTransfer, type Transfer, type Wallet } from "@/lib/api";
 
 type Session = { token: string; username: string };
