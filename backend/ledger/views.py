@@ -1,11 +1,16 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.contrib.auth import get_user_model
+from django.db import transaction
+import secrets
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from rest_framework.authtoken.models import Token
+
 from .models import Account, Transfer
-from .serializers import TransferCreateSerializer, TransferHistorySerializer
+from .serializers import RegisterSerializer, TransferCreateSerializer, TransferHistorySerializer
 from .services import create_sandbox_transfer
 
 
@@ -57,3 +62,35 @@ class TransferListCreateView(APIView):
             {"transfer": TransferHistorySerializer(transfer).data, "created": created, "mode": "sandbox"},
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+class RegisterView(APIView):
+    permission_classes = []
+
+    @transaction.atomic
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        user_model = get_user_model()
+        user = user_model.objects.create_user(
+            username=values["username"],
+            email=values["email"],
+            password=values["password"],
+        )
+        account = Account.objects.create(
+            owner=user,
+            account_number="SP" + secrets.token_hex(6).upper(),
+            balance="0.00",
+        )
+        token = Token.objects.create(user=user)
+        return Response({
+            "token": token.key,
+            "user": {"id": user.pk, "username": user.username, "email": user.email},
+            "wallet": {
+                "account_number": account.account_number,
+                "balance": str(account.balance),
+                "currency": account.currency,
+                "mode": "sandbox",
+            },
+        }, status=status.HTTP_201_CREATED)
