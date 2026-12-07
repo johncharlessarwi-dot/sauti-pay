@@ -37,7 +37,7 @@ class TransferListCreateView(APIView):
     def get(self, request):
         try:
             account = request.user.wallet
-        except Exception:
+        except Account.DoesNotExist:
             return Response({"detail": "Wallet account is not configured."}, status=status.HTTP_404_NOT_FOUND)
         transfers = Transfer.objects.filter(sender=account) | Transfer.objects.filter(recipient=account)
         return Response(TransferHistorySerializer(transfers.distinct()[:100], many=True).data)
