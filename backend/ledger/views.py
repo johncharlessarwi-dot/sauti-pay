@@ -20,7 +20,7 @@ class WalletView(APIView):
     def get(self, request):
         try:
             account = request.user.wallet
-        except Exception:
+        except Account.DoesNotExist:
             return Response({"detail": "Wallet account is not configured."}, status=status.HTTP_404_NOT_FOUND)
         return Response({
             "account_number": account.account_number,
@@ -47,8 +47,9 @@ class TransferListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         key = request.headers.get("Idempotency-Key", "")
         try:
+            sender_account = request.user.wallet
             transfer, created = create_sandbox_transfer(
-                sender_id=request.user.wallet.pk,
+                sender_id=sender_account.pk,
                 recipient_number=serializer.validated_data["recipient_account"],
                 amount=serializer.validated_data["amount"],
                 idempotency_key=key,
