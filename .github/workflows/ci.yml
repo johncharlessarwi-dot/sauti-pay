@@ -37,8 +37,28 @@ jobs:
         run: npm run build
 
   backend:
-    name: Verify Django API
+    name: Verify Django API (PostgreSQL)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: sautipay
+          POSTGRES_USER: sautipay
+          POSTGRES_PASSWORD: ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sautipay -d sautipay"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      POSTGRES_DB: sautipay
+      POSTGRES_USER: sautipay
+      POSTGRES_PASSWORD: ci-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: 5432
     timeout-minutes: 15
     steps:
       - name: Checkout source
@@ -53,7 +73,7 @@ jobs:
         run: pip install -r backend/requirements.txt
       - name: Check migration consistency
         working-directory: backend
-        run: python manage.py makemigrations --check --dry-run --settings=config.test_settings
+        run: python manage.py makemigrations --check --dry-run --settings=config.settings
       - name: Run Django tests
         working-directory: backend
-        run: python manage.py test health ledger --settings=config.test_settings
+        run: python manage.py test health ledger --settings=config.settings
