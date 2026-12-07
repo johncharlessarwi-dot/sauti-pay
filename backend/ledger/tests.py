@@ -1,0 +1,83 @@
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+
+from .models import Account, Transfer
+from .services import create_sandbox_transfer
+
+
+class SandboxTransferTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.sender_user = user_model.objects.create_user(username="sender", password="test-pass-123")
+        self.recipient_user = user_model.objects.create_user(username="recipient", password="test-pass-123")
+        self.sender = Account.objects.create(owner=self.sender_user, account_number="SP100001", balance=Decimal("50000.00"))
+        self.recipient = Account.objects.create(owner=self.recipient_user, account_number="SP100002", balance=Decimal("1000.00"))
+
+    def transfer(self, **overrides):
+        args = {
+            "sender_id": self.sender.pk,
+            "recipient_number": self.recipient.account_number,
+            "amount": "1250.50",
+            "idempotency_key": "request-001",
+            "narration": "School fees",
+        }
+        args.update(overrides)
+        return create_sandbox_transfer(**args)
+
+    def test_transfer_updates_both_balances_and_creates_record(self):
+        transfer, created = self.transfer()
+        self.sender.refresh_from_db()
+        self.recipient.refresh_from_db()
+        self.assertTrue(created)
+        self.assertEqual(transfer.amount, Decimal("1250.50"))
+        self.assertEqual(self.sender.balance, Decimal("48749.50"))
+        self.assertEqual(self.recipient.balance, Decimal("2250.50"))
+        self.assertEqual(Transfer.objects.count(), 1)
+
+    def test_same_idempotency_key_does_not_debit_twice(self):
+        first, created = self.transfer()
+        second, created_again = self.transfer()
+        self.sender.refresh_from_db()
+        self.assertTrue(created)
+        self.assertFalse(created_again)
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(self.sender.balance, Decimal("48749.50"))
+        self.assertEqual(Transfer.objects.count(), 1)
+
+    def test_idempotency_key_cannot_be_reused_for_different_amount(self):
+        self.transfer()
+        with self.assertRaises(ValidationError):
+            self.transfer(amount="2000.00")
+
+    def test_insufficient_funds_leave_balances_unchanged(self):
+        with self.assertRaises(ValidationError):
+            self.transfer(amount="90000.00")
+        self.sender.refresh_from_db()
+        self.recipient.refresh_from_db()
+        self.assertEqual(self.sender.balance, Decimal("50000.00"))
+        self.assertEqual(self.recipient.balance, Decimal("1000.00"))
+        self.assertEqual(Transfer.objects.count(), 0)
+
+    def test_rejects_zero_negative_and_fractional_cent_amounts(self):
+        for amount in ("0", "-1", "1.001", "NaN"):
+            with self.subTest(amount=amount), self.assertRaises(ValidationError):
+                self.transfer(amount=amount)
+
+    def test_rejects_inactive_recipient(self):
+        self.recipient.status = Account.Status.FROZEN
+        self.recipient.save(update_fields=["status"])
+        with self.assertRaises(ValidationError):
+            self.transfer()
+        self.sender.refresh_from_db()
+        self.assertEqual(self.sender.balance, Decimal("50000.00"))
+
+    def test_rejects_self_transfer(self):
+        with self.assertRaises(ValidationError):
+            self.transfer(recipient_number=self.sender.account_number)
+
+    def test_rejects_missing_idempotency_key(self):
+        with self.assertRaises(ValidationError):
+            self.transfer(idempotency_key=" ")
