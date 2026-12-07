@@ -51,6 +51,9 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install backend dependencies
         run: pip install -r backend/requirements.txt
+      - name: Check migration consistency
+        working-directory: backend
+        run: python manage.py makemigrations --check --dry-run --settings=config.test_settings
       - name: Run Django tests
         working-directory: backend
         run: python manage.py test health ledger --settings=config.test_settings
