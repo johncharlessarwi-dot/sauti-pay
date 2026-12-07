@@ -53,4 +53,4 @@ jobs:
         run: pip install -r backend/requirements.txt
       - name: Run Django tests
         working-directory: backend
-        run: python manage.py test health --settings=config.test_settings
+        run: python manage.py test health ledger --settings=config.test_settings
