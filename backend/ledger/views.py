@@ -4,7 +4,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Transfer
+from .models import Account, Transfer
 from .serializers import TransferCreateSerializer, TransferHistorySerializer
 from .services import create_sandbox_transfer
 
@@ -49,7 +49,7 @@ class TransferListCreateView(APIView):
                 idempotency_key=key,
                 narration=serializer.validated_data.get("narration", ""),
             )
-        except request.user.__class__.DoesNotExist:
+        except Account.DoesNotExist:
             return Response({"detail": "Wallet account is not configured."}, status=status.HTTP_404_NOT_FOUND)
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
