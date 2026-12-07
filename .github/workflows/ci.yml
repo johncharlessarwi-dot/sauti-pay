@@ -36,3 +36,22 @@ jobs:
         run: npm run lint
       - name: Build application
         run: npm run build
+
+  backend:
+    name: Verify Django API
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run Django tests
+        working-directory: backend
+        run: python manage.py test health --settings=config.test_settings
