@@ -71,6 +71,40 @@ class TransferApiTests(APITestCase):
         self.assertEqual(self.recipient.balance, Decimal("7500.00"))
         self.assertEqual(LedgerEntry.objects.count(), 2)
 
+    def test_transfer_api_idempotent_retry_does_not_debit_twice(self):
+        payload = {"recipient_account": self.recipient.account_number, "amount": "1250.00"}
+        first = self.client.post(
+            "/api/v1/transfers/", payload, format="json",
+            HTTP_IDEMPOTENCY_KEY="api-retry-001",
+        )
+        second = self.client.post(
+            "/api/v1/transfers/", payload, format="json",
+            HTTP_IDEMPOTENCY_KEY="api-retry-001",
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
+        self.assertFalse(second.data["created"])
+        self.sender.refresh_from_db()
+        self.recipient.refresh_from_db()
+        self.assertEqual(self.sender.balance, Decimal("28750.00"))
+        self.assertEqual(self.recipient.balance, Decimal("1250.00"))
+        self.assertEqual(LedgerEntry.objects.count(), 2)
+
+    def test_transfer_api_rejects_idempotency_key_reuse_with_different_amount(self):
+        headers = {"HTTP_IDEMPOTENCY_KEY": "api-conflict-001"}
+        first = self.client.post(
+            "/api/v1/transfers/",
+            {"recipient_account": self.recipient.account_number, "amount": "100.00"},
+            format="json", **headers,
+        )
+        second = self.client.post(
+            "/api/v1/transfers/",
+            {"recipient_account": self.recipient.account_number, "amount": "200.00"},
+            format="json", **headers,
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_transfer_api_rejects_missing_idempotency_key(self):
         response = self.client.post(
             "/api/v1/transfers/",
