@@ -47,6 +47,10 @@ class SandboxTransferTests(TestCase):
             entry.save()
         with self.assertRaises(ValidationError):
             entry.delete()
+        with self.assertRaises(ValidationError):
+            LedgerEntry.objects.filter(pk=entry.pk).update(amount=Decimal("2.00"))
+        with self.assertRaises(ValidationError):
+            LedgerEntry.objects.filter(pk=entry.pk).delete()
 
     def test_same_idempotency_key_does_not_debit_twice(self):
         first, created = self.transfer()
