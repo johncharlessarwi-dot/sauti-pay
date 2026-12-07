@@ -14,10 +14,10 @@ export function formatTzs(amount: number): string {
 }
 
 export function validateDemoTransfer(recipient: string, amount: number): string | null {
-  const normalizedRecipient = recipient.trim().replace(/\\s+/g, " ");
+  const normalizedRecipient = recipient.trim().replace(/\s+/g, " ");
   if (!normalizedRecipient) return "Enter a recipient name.";
   if (normalizedRecipient.length > 80) return "Recipient name must be 80 characters or fewer.";
-  if (/[\\u0000-\\u001f\\u007f]/.test(normalizedRecipient)) return "Recipient name contains unsupported characters.";
+  if (/[\u0000-\u001f\u007f]/.test(normalizedRecipient)) return "Recipient name contains unsupported characters.";
   if (!Number.isSafeInteger(amount) || amount <= 0) return "Enter a whole-number amount greater than zero.";
   if (amount > 1_000_000) return "Demo transfers are limited to TSh 1,000,000.";
   return null;
