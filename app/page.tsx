@@ -84,6 +84,7 @@ export default function Home() {
     <main className="shell">
       <header className="topbar">
         <a className="brand" href="#" aria-label="SAUTI PAY home"><span className="brand-mark" aria-hidden="true">S</span><span>SAUTI <b>PAY</b><small>ACCESSIBLE FINANCE DEMO</small></span></a>
+        <a href="/account">Akaunti ya API</a>
         <div className="top-actions"><span className="status"><i /> {language === "sw" ? "Hali ya majaribio" : "Demo environment"}</span><label className="sr-only" htmlFor="language">Language</label><select id="language" value={language} onChange={(e) => setLanguage(e.target.value as Language)}><option value="sw">Kiswahili</option><option value="en">English</option></select></div>
       </header>
       <section className="hero">
