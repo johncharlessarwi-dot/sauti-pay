@@ -4,6 +4,7 @@ from django.db import transaction
 import secrets
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -67,6 +68,8 @@ class TransferListCreateView(APIView):
 
 class RegisterView(APIView):
     permission_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "registration"
 
     @transaction.atomic
     def post(self, request):
