@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { getTransfers, getWallet, login, register, sendSandboxTransfer, type Transfer, type Wallet } from "@/lib/api";
@@ -53,7 +54,7 @@ export default function AccountPage() {
     if (!recipient.trim() || !Number.isFinite(value) || value <= 0) {
       setNotice("Weka namba ya akaunti na kiasi sahihi."); return;
     }
-    const approved = window.confirm(`THIBITISHA UHAMISHO WA MAJARIBIO\n\nKwenda: ${recipient}\nKiasi: TZS ${value.toLocaleString("en-US")}\nMaelezo: ${narration || "-"}\n\nHakuna fedha halisi zitakazotumwa.`);
+    const approved = window.confirm(`THIBITISHA UHAMISHO WA MAJARIBIO\\n\\nKwenda: ${recipient}\\nKiasi: TZS ${value.toLocaleString("en-US")}\\nMaelezo: ${narration || "-"}\\n\\nHakuna fedha halisi zitakazotumwa.`);
     if (!approved) return;
     setBusy(true); setNotice("");
     try {
@@ -71,7 +72,7 @@ export default function AccountPage() {
   }
 
   return <main className="shell" style={{ maxWidth: 920 }}>
-    <header className="topbar"><a className="brand" href="/"><span className="brand-mark">S</span><span>SAUTI <b>PAY</b><small>ACCOUNT SANDBOX</small></span></a><a href="/">Rudi mwanzo</a></header>
+    <header className="topbar"><Link className="brand" href="/"><span className="brand-mark">S</span><span>SAUTI <b>PAY</b><small>ACCOUNT SANDBOX</small></span></Link><Link href="/">Rudi mwanzo</Link></header>
     <section className="hero"><div><p className="eyebrow">LIVE API · SANDBOX ONLY</p><h1>Akaunti yako</h1><p className="sub">Usajili, salio na historia kutoka Django API</p></div></section>
     <div className="warning" role="note"><b>MAJARIBIO TU — SI FEDHA HALISI</b><span>Hakuna benki au huduma ya mobile money iliyounganishwa.</span></div>
     {notice && <p className="message" role="status" aria-live="polite">{notice}</p>}
