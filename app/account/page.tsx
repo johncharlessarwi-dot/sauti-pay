@@ -54,7 +54,7 @@ export default function AccountPage() {
     if (!recipient.trim() || !Number.isFinite(value) || value <= 0) {
       setNotice("Weka namba ya akaunti na kiasi sahihi."); return;
     }
-    const approved = window.confirm(`THIBITISHA UHAMISHO WA MAJARIBIO\\n\\nKwenda: ${recipient}\\nKiasi: TZS ${value.toLocaleString("en-US")}\\nMaelezo: ${narration || "-"}\\n\\nHakuna fedha halisi zitakazotumwa.`);
+    const approved = window.confirm(`THIBITISHA UHAMISHO WA MAJARIBIO\n\nKwenda: ${recipient}\nKiasi: TZS ${value.toLocaleString("en-US")}\nMaelezo: ${narration || "-"}\n\nHakuna fedha halisi zitakazotumwa.`);
     if (!approved) return;
     setBusy(true); setNotice("");
     try {
