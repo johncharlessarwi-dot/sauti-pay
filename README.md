@@ -14,7 +14,7 @@ Voice-first accessible transaction prototype with a Next.js web interface and a 
 - Idempotency-key validation and PostgreSQL advisory locking to serialize duplicate transfer requests.
 - 30-day API token expiry, token revocation on expiry, token rotation on successful login, logout revocation, and scoped login/registration throttles.
 - Append-only audit events for account registration, successful login/logout, and completed sandbox transfers.
-- A ledger reconciliation management command that checks transfer debit/credit pairs, global balancing, and account balance drift.
+- Immutable opening-balance baselines and a ledger reconciliation command that checks transfer debit/credit pairs, global balancing, and wallet balances against opening balances plus net ledger movements.
 - Strict API CORS allowlisting for configured frontend origins, including the transfer `Idempotency-Key` header; browser credentials are not enabled.
 - Automated frontend and backend tests, TypeScript checking, linting, production build, and PostgreSQL CI workflow.
 
@@ -63,7 +63,7 @@ python manage.py test health ledger --settings=config.settings
 python manage.py reconcile_ledger --fail-on-issues --settings=config.settings
 ```
 
-The reconciliation command reports opening balances that have no corresponding ledger entry as warnings. Those require a controlled opening-balance journal process before they can be treated as fully reconciled. Set `SAUTI_PAY_CORS_ALLOWED_ORIGINS` to a comma-separated allowlist of exact trusted frontend origins in each environment; do not use `*` in production.
+The reconciliation command uses each account's immutable opening balance as its baseline and verifies that current balance equals opening balance plus credits minus debits. Existing accounts are backfilled by migration from their current balance and historical ledger movements. Set `SAUTI_PAY_CORS_ALLOWED_ORIGINS` to a comma-separated allowlist of exact trusted frontend origins in each environment; do not use `*` in production.
 
 ## API endpoints
 

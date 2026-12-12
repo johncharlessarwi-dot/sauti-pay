@@ -1,7 +1,7 @@
 import json
 
 from django.core.management.base import BaseCommand, CommandError
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
 from ledger.models import Account, LedgerEntry, Transfer
 
@@ -60,26 +60,30 @@ class Command(BaseCommand):
 
         for account in Account.objects.iterator():
             checked_accounts += 1
+            account_totals = LedgerEntry.objects.filter(account_id=account.pk).aggregate(
+                debits=Sum("amount", filter=Q(direction=LedgerEntry.Direction.DEBIT)),
+                credits=Sum("amount", filter=Q(direction=LedgerEntry.Direction.CREDIT)),
+            )
+            debits = account_totals["debits"] or 0
+            credits = account_totals["credits"] or 0
+            expected_balance = account.opening_balance + credits - debits
             latest = LedgerEntry.objects.filter(account_id=account.pk).order_by("-created_at", "-pk").first()
             if latest is None:
                 accounts_without_entries += 1
-                if account.balance != 0:
-                    warnings.append({
-                        "type": "untracked_opening_balance",
-                        "account_number": account.account_number,
-                        "balance": str(account.balance),
-                    })
-                continue
-            if latest.balance_after != account.balance:
+            latest_balance = latest.balance_after if latest else account.opening_balance
+            if expected_balance != account.balance or latest_balance != account.balance:
                 issues.append({
                     "type": "account_balance_mismatch",
                     "account_number": account.account_number,
+                    "opening_balance": str(account.opening_balance),
                     "account_balance": str(account.balance),
-                    "latest_ledger_balance": str(latest.balance_after),
+                    "expected_balance": str(expected_balance),
+                    "latest_ledger_balance": str(latest_balance),
                 })
 
         report = {
             "status": "failed" if issues else "ok",
+            "reconciliation_basis": "opening_balance_plus_credits_minus_debits",
             "checked_transfers": checked_transfers,
             "checked_accounts": checked_accounts,
             "accounts_without_ledger_entries": accounts_without_entries,
