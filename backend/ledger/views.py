@@ -3,16 +3,32 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 import secrets
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.throttling import ScopedRateThrottle
-from rest_framework.response import Response
-from rest_framework.views import APIView
-
+from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 
 from .models import Account, Transfer
 from .serializers import RegisterSerializer, TransferCreateSerializer, TransferHistorySerializer
 from .services import create_sandbox_transfer
+
+
+class LoginView(ObtainAuthToken):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+
+class LogoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if request.auth:
+            request.auth.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class WalletView(APIView):
@@ -40,7 +56,9 @@ class TransferListCreateView(APIView):
             account = request.user.wallet
         except Account.DoesNotExist:
             return Response({"detail": "Wallet account is not configured."}, status=status.HTTP_404_NOT_FOUND)
-        transfers = Transfer.objects.filter(sender=account) | Transfer.objects.filter(recipient=account)
+        transfers = (
+            Transfer.objects.filter(sender=account) | Transfer.objects.filter(recipient=account)
+        ).select_related("sender", "recipient").order_by("-created_at", "-id")
         return Response(TransferHistorySerializer(transfers.distinct()[:100], many=True).data)
 
     def post(self, request):
@@ -67,7 +85,8 @@ class TransferListCreateView(APIView):
 
 
 class RegisterView(APIView):
-    permission_classes = []
+    permission_classes = [AllowAny]
+    authentication_classes = []
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "registration"
 
