@@ -1,11 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { getTransfers, getWallet, login, logout, register, sendSandboxTransfer, type Transfer, type Wallet } from "@/lib/api";
+import { parseVoiceCommand } from "@/lib/voice-commands";
 
 type Session = { token: string; username: string };
+type SpeechResultEvent = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  onresult: ((event: SpeechResultEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+};
+type SpeechWindow = Window & {
+  SpeechRecognition?: new () => SpeechRecognitionLike;
+  webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+};
 
 export default function AccountPage() {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -20,11 +35,100 @@ export default function AccountPage() {
   const [narration, setNarration] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [voiceCommand, setVoiceCommand] = useState("");
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  useEffect(() => () => {
+    recognitionRef.current?.stop();
+    recognitionRef.current = null;
+  }, []);
 
   async function refresh(token: string) {
     const [nextWallet, nextHistory] = await Promise.all([getWallet(token), getTransfers(token)]);
     setWallet(nextWallet);
     setHistory(nextHistory);
+  }
+
+  function speak(text: string) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "sw-TZ";
+    window.speechSynthesis.speak(utterance);
+  }
+
+  async function runVoiceCommand(command: string) {
+    if (!session) return;
+    const intent = parseVoiceCommand(command);
+    if (intent.type === "UNKNOWN") {
+      const answer = "Sijaelewa amri. Sema angalia salio au onyesha historia.";
+      setNotice(answer);
+      speak(answer);
+      return;
+    }
+
+    setBusy(true);
+    try {
+      if (intent.type === "BALANCE_INQUIRY") {
+        const nextWallet = await getWallet(session.token);
+        setWallet(nextWallet);
+        const answer = `Salio lako la majaribio ni TZS ${Number(nextWallet.balance).toLocaleString("en-TZ", { minimumFractionDigits: 2 })}.`;
+        setNotice(answer);
+        speak(answer);
+      } else {
+        const nextHistory = await getTransfers(session.token);
+        setHistory(nextHistory);
+        const answer = nextHistory.length
+          ? `Una miamala ${nextHistory.length} kwenye historia yako.`
+          : "Bado huna miamala kwenye historia yako.";
+        setNotice(answer);
+        speak(answer);
+        document.getElementById("api-transfer-history")?.focus();
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Imeshindikana kupata taarifa za akaunti.";
+      setNotice(message);
+      speak(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startListening() {
+    const speechWindow = window as SpeechWindow;
+    const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+    if (!Recognition) {
+      const message = "Utambuzi wa sauti haupatikani kwenye kivinjari hiki. Andika amri badala yake.";
+      setNotice(message);
+      speak(message);
+      return;
+    }
+
+    try {
+      const recognition = new Recognition();
+      recognitionRef.current = recognition;
+      recognition.lang = "sw-TZ";
+      recognition.interimResults = false;
+      recognition.onresult = event => {
+        const transcript = event.results[0]?.[0]?.transcript ?? "";
+        setVoiceCommand(transcript);
+        void runVoiceCommand(transcript);
+      };
+      recognition.onerror = () => {
+        setListening(false);
+        setNotice("Imeshindikana kusikia sauti. Ruhusu matumizi ya kipaza sauti kisha jaribu tena.");
+      };
+      recognition.onend = () => {
+        setListening(false);
+        recognitionRef.current = null;
+      };
+      recognition.start();
+      setListening(true);
+    } catch {
+      setListening(false);
+      setNotice("Imeshindikana kuanzisha utambuzi wa sauti.");
+    }
   }
 
   async function authenticate(event: FormEvent<HTMLFormElement>) {
@@ -106,6 +210,18 @@ export default function AccountPage() {
         {wallet ? <><p className="muted">Akaunti: {wallet.account_number}</p><p className="amount">{wallet.currency} {Number(wallet.balance).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p><p className="fine">Hali: {wallet.status ?? "active"} · {wallet.mode}</p></> : <p>Inapakia salio...</p>}
       </section>
       <section className="card" style={{ padding: 24 }}>
+        <div className="card-head"><h2>Amri za sauti</h2><span className="chip">KISWAHILI</span></div>
+        <p className="muted">Sema “angalia salio” au “onyesha historia”. Amri hizi husoma taarifa mpya kutoka API.</p>
+        <button type="button" onClick={() => listening ? recognitionRef.current?.stop() : startListening()} disabled={busy} aria-pressed={listening}>
+          {listening ? "Acha kusikiliza" : "Sikiliza amri"}
+        </button>
+        <form className="account-form" onSubmit={event => { event.preventDefault(); void runVoiceCommand(voiceCommand); }}>
+          <label htmlFor="api-voice-command">Au andika amri</label>
+          <input id="api-voice-command" value={voiceCommand} onChange={event => setVoiceCommand(event.target.value)} placeholder="angalia salio" />
+          <button type="submit" disabled={busy || !voiceCommand.trim()}>Tekeleza amri</button>
+        </form>
+      </section>
+      <section className="card" style={{ padding: 24 }}>
         <h2>Tuma fedha za majaribio</h2><form onSubmit={transfer} className="account-form">
           <label htmlFor="recipient-account">Namba ya akaunti ya mpokeaji</label><input id="recipient-account" required value={recipient} onChange={e => setRecipient(e.target.value)} />
           <label htmlFor="transfer-amount">Kiasi (TZS)</label><input id="transfer-amount" type="number" min="0.01" step="0.01" required value={amount} onChange={e => setAmount(e.target.value)} />
@@ -113,7 +229,7 @@ export default function AccountPage() {
           <button className="primary" disabled={busy}>{busy ? "Inachakata..." : "Kagua na tuma"}</button>
         </form>
       </section>
-      <section className="card" style={{ padding: 24 }}>
+      <section className="card" id="api-transfer-history" tabIndex={-1} style={{ padding: 24 }}>
         <div className="card-head"><h2>Historia ya miamala</h2><button type="button" disabled={busy} onClick={() => refresh(session.token).catch(e => setNotice(e.message))}>Sasisha</button></div>
         {history.length ? <ul>{history.map(item => <li key={item.id}><span className="transaction-description"><b>{item.reference}</b><small>{item.sender_account} → {item.recipient_account} · {new Date(item.created_at).toLocaleString()}</small></span><strong>TZS {Number(item.amount).toLocaleString("en-US", { minimumFractionDigits: 2 })}</strong></li>)}</ul> : <p className="muted">Hakuna miamala iliyorekodiwa kwenye akaunti hii.</p>}
       </section>
@@ -121,3 +237,4 @@ export default function AccountPage() {
     <footer><span>SAUTI PAY · SANDBOX</span><span>Usalama na uthibitisho wa mtumiaji</span></footer>
   </main>;
 }
+
