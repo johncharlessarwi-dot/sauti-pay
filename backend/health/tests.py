@@ -1,5 +1,6 @@
-from django.test import SimpleTestCase, override_settings
+from django.test import Client, SimpleTestCase, override_settings
 from rest_framework.test import APIRequestFactory
+
 from .views import HealthView
 
 
@@ -11,3 +12,31 @@ class HealthEndpointTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["status"], "ok")
         self.assertEqual(response.data["mode"], "sandbox")
+
+
+@override_settings(CORS_ALLOWED_ORIGINS=["https://frontend.example.test"])
+class ApiCorsTests(SimpleTestCase):
+    def test_preflight_allows_authorized_idempotent_api_requests(self):
+        origin = "https://frontend.example.test"
+        response = Client().options(
+            "/api/v1/transfers/",
+            HTTP_ORIGIN=origin,
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS="authorization,content-type,idempotency-key",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Access-Control-Allow-Origin"], origin)
+        allowed_headers = response["Access-Control-Allow-Headers"].lower()
+        self.assertIn("authorization", allowed_headers)
+        self.assertIn("content-type", allowed_headers)
+        self.assertIn("idempotency-key", allowed_headers)
+        self.assertNotIn("Access-Control-Allow-Credentials", response)
+
+    def test_unlisted_origin_is_not_granted_cors_access(self):
+        response = Client().get(
+            "/api/v1/health/",
+            HTTP_ORIGIN="https://untrusted.example.test",
+        )
+
+        self.assertNotIn("Access-Control-Allow-Origin", response)
