@@ -41,6 +41,8 @@ class SandboxTransferTests(TestCase):
         self.assertEqual(transfer.amount, Decimal("1250.50"))
         self.assertEqual(self.sender.balance, Decimal("48749.50"))
         self.assertEqual(self.recipient.balance, Decimal("2250.50"))
+        self.assertEqual(self.sender.opening_balance, Decimal("50000.00"))
+        self.assertEqual(self.recipient.opening_balance, Decimal("1000.00"))
         self.assertEqual(Transfer.objects.count(), 1)
         self.assertEqual(LedgerEntry.objects.filter(transfer=transfer).count(), 2)
         audit = AuditEvent.objects.get(transfer=transfer)
@@ -48,6 +50,13 @@ class SandboxTransferTests(TestCase):
         self.assertEqual(audit.event_type, AuditEvent.EventType.TRANSFER_COMPLETED)
         self.assertEqual(audit.metadata["reference"], transfer.reference)
         self.assertEqual(sum((entry.amount if entry.direction == LedgerEntry.Direction.CREDIT else -entry.amount) for entry in LedgerEntry.objects.filter(transfer=transfer)), Decimal("0.00"))
+
+    def test_opening_balances_are_immutable(self):
+        self.sender.opening_balance = Decimal("1.00")
+        with self.assertRaises(ValidationError):
+            self.sender.save()
+        with self.assertRaises(ValidationError):
+            Account.objects.filter(pk=self.sender.pk).update(opening_balance=Decimal("1.00"))
 
     def test_ledger_entries_are_immutable(self):
         transfer, _ = self.transfer()
@@ -173,15 +182,13 @@ class SandboxTransferTests(TestCase):
             for issue in report["issues"]
         ))
 
-    def test_reconciliation_reports_untracked_opening_balances_as_warnings(self):
+    def test_reconciliation_uses_opening_balances_as_baseline(self):
         output = StringIO()
 
-        call_command("reconcile_ledger", stdout=output)
+        call_command("reconcile_ledger", "--fail-on-issues", stdout=output)
 
         report = json.loads(output.getvalue())
         self.assertEqual(report["status"], "ok")
-        self.assertEqual(len(report["warnings"]), 2)
-        self.assertTrue(all(
-            warning["type"] == "untracked_opening_balance"
-            for warning in report["warnings"]
-        ))
+        self.assertEqual(report["warnings"], [])
+        self.assertEqual(report["issues"], [])
+        self.assertEqual(report["reconciliation_basis"], "opening_balance_plus_credits_minus_debits")
