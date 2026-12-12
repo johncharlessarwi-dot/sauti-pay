@@ -21,6 +21,16 @@ class LoginView(ObtainAuthToken):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data["user"]
+        # Rotate the token on every successful login so a stale token cannot
+        # be returned after its 30-day expiry window.
+        Token.objects.filter(user=user).delete()
+        token = Token.objects.create(user=user)
+        return Response({"token": token.key})
+
 
 class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
