@@ -15,6 +15,7 @@ Voice-first accessible transaction prototype with a Next.js web interface and a 
 - 30-day API token expiry, token revocation on expiry, token rotation on successful login, logout revocation, and scoped login/registration throttles.
 - Append-only audit events for account registration, successful login/logout, and completed sandbox transfers.
 - A ledger reconciliation management command that checks transfer debit/credit pairs, global balancing, and account balance drift.
+- Strict API CORS allowlisting for configured frontend origins, including the transfer `Idempotency-Key` header; browser credentials are not enabled.
 - Automated frontend and backend tests, TypeScript checking, linting, production build, and PostgreSQL CI workflow.
 
 ## Architecture
@@ -45,6 +46,7 @@ Create a PostgreSQL database and set the environment variables before running Dj
 export DJANGO_SECRET_KEY="replace-with-a-long-random-secret"
 export DJANGO_DEBUG="true"
 export DJANGO_ALLOWED_HOSTS="localhost,127.0.0.1,testserver"
+export SAUTI_PAY_CORS_ALLOWED_ORIGINS="http://localhost:3000"
 export POSTGRES_DB="sautipay"
 export POSTGRES_USER="sautipay"
 export POSTGRES_PASSWORD="your-local-database-password"
@@ -61,7 +63,7 @@ python manage.py test health ledger --settings=config.settings
 python manage.py reconcile_ledger --fail-on-issues --settings=config.settings
 ```
 
-The reconciliation command reports opening balances that have no corresponding ledger entry as warnings. Those require a controlled opening-balance journal process before they can be treated as fully reconciled.
+The reconciliation command reports opening balances that have no corresponding ledger entry as warnings. Those require a controlled opening-balance journal process before they can be treated as fully reconciled. Set `SAUTI_PAY_CORS_ALLOWED_ORIGINS` to a comma-separated allowlist of exact trusted frontend origins in each environment; do not use `*` in production.
 
 ## API endpoints
 
