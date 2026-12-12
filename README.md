@@ -1,5 +1,7 @@
 # SAUTI PAY
 
+[![Proprietary License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE)
+
 Voice-first accessible transaction prototype with a Next.js web interface and a Django REST API backed by PostgreSQL.
 
 > **Sandbox only.** The application does not connect to banks, cards, GePG, or mobile-money providers. No real funds are moved.
