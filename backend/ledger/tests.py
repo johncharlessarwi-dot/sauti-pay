@@ -6,7 +6,7 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
-from .models import Account, LedgerEntry, Transfer
+from .models import Account, AuditEvent, LedgerEntry, Transfer
 from .services import create_sandbox_transfer
 
 
@@ -39,6 +39,10 @@ class SandboxTransferTests(TestCase):
         self.assertEqual(self.recipient.balance, Decimal("2250.50"))
         self.assertEqual(Transfer.objects.count(), 1)
         self.assertEqual(LedgerEntry.objects.filter(transfer=transfer).count(), 2)
+        audit = AuditEvent.objects.get(transfer=transfer)
+        self.assertEqual(audit.actor, self.sender_user)
+        self.assertEqual(audit.event_type, AuditEvent.EventType.TRANSFER_COMPLETED)
+        self.assertEqual(audit.metadata["reference"], transfer.reference)
         self.assertEqual(sum((entry.amount if entry.direction == LedgerEntry.Direction.CREDIT else -entry.amount) for entry in LedgerEntry.objects.filter(transfer=transfer)), Decimal("0.00"))
 
     def test_ledger_entries_are_immutable(self):
@@ -53,6 +57,19 @@ class SandboxTransferTests(TestCase):
             LedgerEntry.objects.filter(pk=entry.pk).update(amount=Decimal("2.00"))
         with self.assertRaises(ValidationError):
             LedgerEntry.objects.filter(pk=entry.pk).delete()
+
+    def test_audit_events_are_immutable(self):
+        transfer, _ = self.transfer()
+        event = AuditEvent.objects.get(transfer=transfer)
+        event.metadata = {"tampered": True}
+        with self.assertRaises(ValidationError):
+            event.save()
+        with self.assertRaises(ValidationError):
+            event.delete()
+        with self.assertRaises(ValidationError):
+            AuditEvent.objects.filter(pk=event.pk).update(metadata={"tampered": True})
+        with self.assertRaises(ValidationError):
+            AuditEvent.objects.filter(pk=event.pk).delete()
 
     def test_same_idempotency_key_does_not_debit_twice(self):
         first, created = self.transfer()

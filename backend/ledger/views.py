@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from .models import Account, Transfer
+from .models import Account, AuditEvent, Transfer
 from .serializers import RegisterSerializer, TransferCreateSerializer, TransferHistorySerializer
 from .services import create_sandbox_transfer
 
@@ -21,6 +21,7 @@ class LoginView(ObtainAuthToken):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 
+    @transaction.atomic
     def post(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -29,13 +30,24 @@ class LoginView(ObtainAuthToken):
         # be returned after its 30-day expiry window.
         Token.objects.filter(user=user).delete()
         token = Token.objects.create(user=user)
+        AuditEvent.objects.create(
+            actor=user,
+            event_type=AuditEvent.EventType.LOGIN_SUCCEEDED,
+            metadata={"method": "password"},
+        )
         return Response({"token": token.key})
 
 
 class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request):
+        AuditEvent.objects.create(
+            actor=request.user,
+            event_type=AuditEvent.EventType.LOGOUT_SUCCEEDED,
+            metadata={"method": "token"},
+        )
         if request.auth:
             request.auth.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -117,6 +129,11 @@ class RegisterView(APIView):
             balance="0.00",
         )
         token = Token.objects.create(user=user)
+        AuditEvent.objects.create(
+            actor=user,
+            event_type=AuditEvent.EventType.ACCOUNT_REGISTERED,
+            metadata={"wallet_account": account.account_number},
+        )
         return Response({
             "token": token.key,
             "user": {"id": user.pk, "username": user.username, "email": user.email},
