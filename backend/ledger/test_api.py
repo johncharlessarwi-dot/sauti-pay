@@ -7,7 +7,7 @@ from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from .models import Account, LedgerEntry
+from .models import Account, AuditEvent, LedgerEntry
 
 
 class RegistrationApiTests(APITestCase):
@@ -21,7 +21,8 @@ class RegistrationApiTests(APITestCase):
         self.assertTrue(response.data["token"])
         self.assertEqual(response.data["wallet"]["currency"], "TZS")
         self.assertEqual(Account.objects.count(), 1)
-        self.assertTrue(get_user_model().objects.filter(username="new-user").exists())
+        user = get_user_model().objects.get(username="new-user")
+        self.assertTrue(AuditEvent.objects.filter(actor=user, event_type=AuditEvent.EventType.ACCOUNT_REGISTERED).exists())
 
     def test_registration_rejects_weak_password(self):
         response = self.client.post("/api/v1/auth/register/", {
@@ -59,6 +60,7 @@ class RegistrationApiTests(APITestCase):
         self.assertNotEqual(response.data["token"], old_token.key)
         self.assertFalse(Token.objects.filter(pk=old_token.pk).exists())
         self.assertTrue(Token.objects.filter(user=user, key=response.data["token"]).exists())
+        self.assertTrue(AuditEvent.objects.filter(actor=user, event_type=AuditEvent.EventType.LOGIN_SUCCEEDED).exists())
 
     def test_login_replaces_an_expired_token(self):
         user = get_user_model().objects.create_user(username="expired-login-user", password="StrongPass!2026")
@@ -107,6 +109,7 @@ class RegistrationApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Token.objects.filter(pk=token.pk).exists())
         self.assertEqual(self.client.get("/api/v1/wallet/").status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertTrue(AuditEvent.objects.filter(actor=user, event_type=AuditEvent.EventType.LOGOUT_SUCCEEDED).exists())
 
 
 class TransferApiTests(APITestCase):
