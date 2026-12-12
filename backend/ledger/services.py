@@ -4,7 +4,7 @@ import secrets
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
 
-from .models import Account, LedgerEntry, Transfer
+from .models import Account, AuditEvent, LedgerEntry, Transfer
 
 
 CENT = Decimal("0.01")
@@ -96,4 +96,16 @@ def create_sandbox_transfer(*, sender_id, recipient_number, amount, idempotency_
         LedgerEntry(transfer=transfer, account=recipient, direction=LedgerEntry.Direction.CREDIT,
                     amount=amount, balance_after=recipient.balance),
     ])
+    AuditEvent.objects.create(
+        actor=sender.owner,
+        transfer=transfer,
+        event_type=AuditEvent.EventType.TRANSFER_COMPLETED,
+        metadata={
+            "reference": transfer.reference,
+            "currency": transfer.currency,
+            "amount": str(transfer.amount),
+            "sender_account": sender.account_number,
+            "recipient_account": recipient.account_number,
+        },
+    )
     return transfer, True
