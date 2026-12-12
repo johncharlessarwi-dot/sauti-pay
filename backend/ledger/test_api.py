@@ -177,3 +177,54 @@ class TransferApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class AuditEventAdminApiTests(APITestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.staff_user = user_model.objects.create_user(
+            username="audit-admin",
+            password="StrongPass!2026",
+            is_staff=True,
+        )
+        self.regular_user = user_model.objects.create_user(
+            username="audit-member",
+            password="StrongPass!2026",
+        )
+        self.event = AuditEvent.objects.create(
+            actor=self.staff_user,
+            event_type=AuditEvent.EventType.LOGIN_SUCCEEDED,
+            metadata={"method": "password"},
+        )
+
+    def test_audit_endpoint_requires_staff_permission(self):
+        token = Token.objects.create(user=self.regular_user)
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
+
+        response = self.client.get("/api/v1/admin/audit-events/")
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_staff_can_read_audit_events_without_secret_fields(self):
+        token = Token.objects.create(user=self.staff_user)
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
+
+        response = self.client.get("/api/v1/admin/audit-events/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], self.event.pk)
+        self.assertEqual(response.data[0]["event_type"], AuditEvent.EventType.LOGIN_SUCCEEDED)
+        self.assertEqual(response.data[0]["actor_username"], self.staff_user.username)
+        self.assertEqual(response.data[0]["metadata"], {"method": "password"})
+        self.assertNotIn("token", response.data[0])
+        self.assertNotIn("password", response.data[0])
+
+    def test_audit_endpoint_validates_limit(self):
+        token = Token.objects.create(user=self.staff_user)
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
+
+        for value in ("0", "201", "not-a-number"):
+            with self.subTest(limit=value):
+                response = self.client.get(f"/api/v1/admin/audit-events/?limit={value}")
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
