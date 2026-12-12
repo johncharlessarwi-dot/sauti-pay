@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { getTransfers, getWallet, login, register, sendSandboxTransfer, type Transfer, type Wallet } from "@/lib/api";
+import { getTransfers, getWallet, login, logout, register, sendSandboxTransfer, type Transfer, type Wallet } from "@/lib/api";
 
 type Session = { token: string; username: string };
 
@@ -67,8 +67,22 @@ export default function AccountPage() {
     } finally { setBusy(false); }
   }
 
-  function signOut() {
-    setSession(null); setWallet(null); setHistory([]); setNotice("Umetoka kwenye akaunti.");
+  async function signOut() {
+    if (!session) return;
+    setBusy(true);
+    let revoked = false;
+    try {
+      await logout(session.token);
+      revoked = true;
+    } catch {
+      // Clear the in-memory session even if the API cannot be reached.
+    } finally {
+      setSession(null); setWallet(null); setHistory([]);
+      setBusy(false);
+      setNotice(revoked
+        ? "Umetoka kwenye akaunti na token imefutwa kwenye seva."
+        : "Umetoka kwenye ukurasa huu, lakini seva haikuthibitisha kufutwa kwa token.");
+    }
   }
 
   return <main className="shell" style={{ maxWidth: 920 }}>
@@ -88,7 +102,7 @@ export default function AccountPage() {
       <p className="fine">Token huhifadhiwa kwenye kumbukumbu ya ukurasa huu pekee na hupotea ukifunga au kurefresh ukurasa. Usitumie taarifa halisi.</p>
     </section> : <div className="lower">
       <section className="card" style={{ padding: 24 }}>
-        <div className="card-head"><span>Habari, {session.username}</span><button type="button" onClick={signOut}>Toka</button></div>
+        <div className="card-head"><span>Habari, {session.username}</span><button type="button" onClick={signOut} disabled={busy}>{busy ? "Subiri..." : "Toka"}</button></div>
         {wallet ? <><p className="muted">Akaunti: {wallet.account_number}</p><p className="amount">{wallet.currency} {Number(wallet.balance).toLocaleString("en-US", { minimumFractionDigits: 2 })}</p><p className="fine">Hali: {wallet.status ?? "active"} · {wallet.mode}</p></> : <p>Inapakia salio...</p>}
       </section>
       <section className="card" style={{ padding: 24 }}>
