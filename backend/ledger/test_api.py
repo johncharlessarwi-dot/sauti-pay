@@ -60,6 +60,22 @@ class RegistrationApiTests(APITestCase):
         self.assertFalse(Token.objects.filter(pk=old_token.pk).exists())
         self.assertTrue(Token.objects.filter(user=user, key=response.data["token"]).exists())
 
+    def test_login_replaces_an_expired_token(self):
+        user = get_user_model().objects.create_user(username="expired-login-user", password="StrongPass!2026")
+        old_token = Token.objects.create(user=user)
+        old_token.created = timezone.now() - timedelta(days=31)
+        old_token.save(update_fields=["created"])
+
+        response = self.client.post("/api/v1/auth/token/", {
+            "username": user.username,
+            "password": "StrongPass!2026",
+        }, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertNotEqual(response.data["token"], old_token.key)
+        self.assertFalse(Token.objects.filter(pk=old_token.pk).exists())
+        self.assertTrue(Token.objects.filter(user=user, key=response.data["token"]).exists())
+
     def test_login_rejects_invalid_credentials(self):
         user = get_user_model().objects.create_user(username="wrong-password-user", password="StrongPass!2026")
         response = self.client.post("/api/v1/auth/token/", {
