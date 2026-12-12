@@ -5,13 +5,13 @@ import secrets
 from rest_framework import status
 from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .models import Account, AuditEvent, Transfer
-from .serializers import RegisterSerializer, TransferCreateSerializer, TransferHistorySerializer
+from .serializers import AuditEventSerializer, RegisterSerializer, TransferCreateSerializer, TransferHistorySerializer
 from .services import create_sandbox_transfer
 
 
@@ -51,6 +51,21 @@ class LogoutView(APIView):
         if request.auth:
             request.auth.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AuditEventListView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        try:
+            limit = int(request.query_params.get("limit", "100"))
+        except (TypeError, ValueError):
+            return Response({"detail": "Limit must be an integer between 1 and 200."}, status=status.HTTP_400_BAD_REQUEST)
+        if not 1 <= limit <= 200:
+            return Response({"detail": "Limit must be an integer between 1 and 200."}, status=status.HTTP_400_BAD_REQUEST)
+
+        events = AuditEvent.objects.select_related("actor", "transfer").order_by("-created_at", "-pk")[:limit]
+        return Response(AuditEventSerializer(events, many=True).data)
 
 
 class WalletView(APIView):

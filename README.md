@@ -75,6 +75,7 @@ The reconciliation command uses each account's immutable opening balance as its 
 | GET | `/api/v1/wallet/` | Read the authenticated user's wallet |
 | GET | `/api/v1/transfers/` | Read the authenticated user's transfer history |
 | POST | `/api/v1/transfers/` | Create an atomic sandbox transfer; requires `Idempotency-Key` |
+| GET | `/api/v1/admin/audit-events/?limit=100` | Read recent audit events; Django staff permission required |
 
 ## Safety boundaries and production blockers
 
