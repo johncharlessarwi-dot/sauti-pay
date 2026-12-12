@@ -23,7 +23,7 @@ class Command(BaseCommand):
         checked_accounts = 0
         accounts_without_entries = 0
 
-        for transfer in Transfer.objects.prefetch_related("entries").iterator():
+        for transfer in Transfer.objects.prefetch_related("entries").iterator(chunk_size=200):
             checked_transfers += 1
             entries = list(transfer.entries.all())
             debits = [entry for entry in entries if entry.direction == LedgerEntry.Direction.DEBIT]
