@@ -7,7 +7,9 @@ from django.core.management import call_command, CommandError
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.core.cache import cache
+from rest_framework.test import APIClient
 from django.test.utils import CaptureQueriesContext
 
 from .models import Account, AuditEvent, LedgerEntry, Transfer
@@ -192,3 +194,37 @@ class SandboxTransferTests(TestCase):
         self.assertEqual(report["warnings"], [])
         self.assertEqual(report["issues"], [])
         self.assertEqual(report["reconciliation_basis"], "opening_balance_plus_credits_minus_debits")
+
+
+
+class TransferCreationThrottleTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.sender_user = user_model.objects.create_user(username="throttle-sender", password="test-pass-123")
+        recipient_user = user_model.objects.create_user(username="throttle-recipient", password="test-pass-123")
+        self.sender = Account.objects.create(owner=self.sender_user, account_number="SPTHROTTLE1", balance=Decimal("5000.00"))
+        self.recipient = Account.objects.create(owner=recipient_user, account_number="SPTHROTTLE2", balance=Decimal("0.00"))
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.sender_user)
+
+    @override_settings(REST_FRAMEWORK={"DEFAULT_THROTTLE_RATES": {"transfer_create": "1/min"}})
+    def test_transfer_creation_has_a_dedicated_per_user_rate_limit(self):
+        cache.clear()
+        first = self.client.post(
+            "/api/v1/transfers/",
+            {"recipient_account": self.recipient.account_number, "amount": "100.00"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="throttle-transfer-1",
+        )
+        second = self.client.post(
+            "/api/v1/transfers/",
+            {"recipient_account": self.recipient.account_number, "amount": "100.00"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="throttle-transfer-2",
+        )
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 429)
+        self.sender.refresh_from_db()
+        self.assertEqual(self.sender.balance, Decimal("4900.00"))
+        self.assertEqual(Transfer.objects.count(), 1)
