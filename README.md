@@ -13,6 +13,8 @@ Voice-first accessible transaction prototype with a Next.js web interface and a 
 - PostgreSQL-backed TZS wallet accounts, atomic sandbox transfers, immutable ledger entries, and non-negative balance constraints.
 - Idempotency-key validation and PostgreSQL advisory locking to serialize duplicate transfer requests.
 - 30-day API token expiry, token revocation on expiry, token rotation on successful login, logout revocation, and scoped login/registration throttles.
+- Append-only audit events for account registration, successful login/logout, and completed sandbox transfers.
+- A ledger reconciliation management command that checks transfer debit/credit pairs, global balancing, and account balance drift.
 - Automated frontend and backend tests, TypeScript checking, linting, production build, and PostgreSQL CI workflow.
 
 ## Architecture
@@ -56,7 +58,10 @@ cd backend
 python manage.py migrate --settings=config.settings
 python manage.py runserver --settings=config.settings
 python manage.py test health ledger --settings=config.settings
+python manage.py reconcile_ledger --fail-on-issues --settings=config.settings
 ```
+
+The reconciliation command reports opening balances that have no corresponding ledger entry as warnings. Those require a controlled opening-balance journal process before they can be treated as fully reconciled.
 
 ## API endpoints
 
