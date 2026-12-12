@@ -31,7 +31,7 @@ class ApiCorsTests(SimpleTestCase):
         self.assertIn("authorization", allowed_headers)
         self.assertIn("content-type", allowed_headers)
         self.assertIn("idempotency-key", allowed_headers)
-        self.assertNotIn("Access-Control-Allow-Credentials", response)
+        self.assertNotIn("Access-Control-Allow-Credentials", response.headers)
 
     def test_unlisted_origin_is_not_granted_cors_access(self):
         response = Client().get(
