@@ -2,7 +2,9 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from .models import Account, LedgerEntry, Transfer
 from .services import create_sandbox_transfer
@@ -66,6 +68,32 @@ class SandboxTransferTests(TestCase):
         self.transfer()
         with self.assertRaises(ValidationError):
             self.transfer(amount="2000.00")
+
+    def test_idempotency_key_is_reserved_across_different_senders(self):
+        self.transfer()
+        other_user = get_user_model().objects.create_user(username="other-sender", password="test-pass-123")
+        other_sender = Account.objects.create(
+            owner=other_user,
+            account_number="SP100003",
+            balance=Decimal("5000.00"),
+        )
+        with self.assertRaises(ValidationError):
+            create_sandbox_transfer(
+                sender_id=other_sender.pk,
+                recipient_number=self.recipient.account_number,
+                amount="1250.50",
+                idempotency_key="request-001",
+            )
+        other_sender.refresh_from_db()
+        self.assertEqual(other_sender.balance, Decimal("5000.00"))
+        self.assertEqual(Transfer.objects.count(), 1)
+
+    def test_idempotency_key_lock_is_acquired_in_database(self):
+        with CaptureQueriesContext(connection) as queries:
+            self.transfer(idempotency_key="lock-query-check")
+        self.assertTrue(
+            any("pg_advisory_xact_lock" in query["sql"] for query in queries.captured_queries)
+        )
 
     def test_insufficient_funds_leave_balances_unchanged(self):
         with self.assertRaises(ValidationError):
