@@ -1,6 +1,8 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
@@ -45,6 +47,66 @@ class RegistrationApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["balance"], "0.00")
         self.assertEqual(response.data["mode"], "sandbox")
+
+    def test_login_rotates_token_for_valid_credentials(self):
+        user = get_user_model().objects.create_user(username="login-user", password="StrongPass!2026")
+        old_token = Token.objects.create(user=user)
+        response = self.client.post("/api/v1/auth/token/", {
+            "username": "login-user",
+            "password": "StrongPass!2026",
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertNotEqual(response.data["token"], old_token.key)
+        self.assertFalse(Token.objects.filter(pk=old_token.pk).exists())
+        self.assertTrue(Token.objects.filter(user=user, key=response.data["token"]).exists())
+
+    def test_login_replaces_an_expired_token(self):
+        user = get_user_model().objects.create_user(username="expired-login-user", password="StrongPass!2026")
+        old_token = Token.objects.create(user=user)
+        old_token.created = timezone.now() - timedelta(days=31)
+        old_token.save(update_fields=["created"])
+
+        response = self.client.post("/api/v1/auth/token/", {
+            "username": user.username,
+            "password": "StrongPass!2026",
+        }, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertNotEqual(response.data["token"], old_token.key)
+        self.assertFalse(Token.objects.filter(pk=old_token.pk).exists())
+        self.assertTrue(Token.objects.filter(user=user, key=response.data["token"]).exists())
+
+    def test_login_rejects_invalid_credentials(self):
+        user = get_user_model().objects.create_user(username="wrong-password-user", password="StrongPass!2026")
+        response = self.client.post("/api/v1/auth/token/", {
+            "username": user.username,
+            "password": "incorrect-password",
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(Token.objects.filter(user=user).exists())
+
+    def test_expired_token_is_rejected_and_revoked(self):
+        user = get_user_model().objects.create_user(username="expired-user", password="StrongPass!2026")
+        token = Token.objects.create(user=user)
+        token.created = timezone.now() - timedelta(days=31)
+        token.save(update_fields=["created"])
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
+
+        response = self.client.get("/api/v1/wallet/")
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertFalse(Token.objects.filter(pk=token.pk).exists())
+
+    def test_logout_revokes_current_token(self):
+        user = get_user_model().objects.create_user(username="logout-user", password="StrongPass!2026")
+        token = Token.objects.create(user=user)
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
+
+        response = self.client.post("/api/v1/auth/logout/")
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Token.objects.filter(pk=token.pk).exists())
+        self.assertEqual(self.client.get("/api/v1/wallet/").status_code, status.HTTP_401_UNAUTHORIZED)
 
 
 class TransferApiTests(APITestCase):

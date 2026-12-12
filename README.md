@@ -1,37 +1,30 @@
 # SAUTI PAY
 
-Voice-first web transaction system prototype for visually impaired users.
+Voice-first accessible transaction prototype with a Next.js web interface and a Django REST API backed by PostgreSQL.
 
-> **Sandbox only.** The current application uses sample data and local simulation. It does not connect to banks, cards, GePG, or mobile-money providers. No real funds are moved.
+> **Sandbox only.** The application does not connect to banks, cards, GePG, or mobile-money providers. No real funds are moved.
 
-## Scope
+## Implemented
 
-This repository follows the supplied project dissertation's separation of concerns:
+- Kiswahili and English web interface with browser speech recognition and speech synthesis where supported.
+- Typed command fallback for balance and transaction-history intents.
+- Local-only demo balance and simulated transfer experience.
+- Django REST API for account registration, login, logout, wallet reads, transfer creation, and transfer history.
+- PostgreSQL-backed TZS wallet accounts, atomic sandbox transfers, immutable ledger entries, and non-negative balance constraints.
+- Idempotency-key validation and PostgreSQL advisory locking to serialize duplicate transfer requests.
+- 30-day API token expiry, token revocation on expiry, token rotation on successful login, logout revocation, and scoped login/registration throttles.
+- Automated frontend and backend tests, TypeScript checking, linting, production build, and PostgreSQL CI workflow.
 
-1. Voice interaction and accessible user interface
-2. Transaction processing and business rules
-3. Persistent data storage
+## Architecture
 
-The dissertation identifies Flutter/Dart, Python/Django REST Framework, and a relational database (PostgreSQL in the supplied project brief). The initial browser prototype is built with Next.js to validate the web interaction. The server-side API and persistent database are planned work and are not represented as complete.
+- **Frontend:** Next.js, React, TypeScript, Vitest.
+- **Backend:** Python 3.12, Django 5.2, Django REST Framework.
+- **Database:** PostgreSQL 16.
+- **API prefix:** `/api/v1/`.
 
-## Current implementation
+## Local development
 
-- Kiswahili and English interface
-- Browser speech recognition and speech synthesis when supported
-- Typed command fallback
-- Sample balance and transaction history
-- Explicitly reviewed, local-only simulated transfers
-- Transaction helper unit tests
-
-## Safety boundaries
-
-- Voice recognition is an input method, not identity verification.
-- Do not enter real credentials, PINs, card details, or banking information.
-- A production system must use conventional authentication and authorization.
-- A production ledger must enforce atomic writes, idempotency, audit trails, and server-side validation.
-- Payment integrations require separate legal, security, provider, and operational review.
-
-## Development
+### Frontend
 
 ```bash
 npm install
@@ -42,10 +35,49 @@ npm run lint
 npm run build
 ```
 
-## Dissertation alignment notes
+### Backend
 
-The supplied dissertation contains a methodology discrepancy: the abstract refers to Waterfall while Chapter Three describes Agile. Its technology section identifies Python and Django, and the broader project brief identifies PostgreSQL. The implementation will document any deliberate web-stack adaptation rather than silently altering the source.
+Create a PostgreSQL database and set the environment variables before running Django:
 
-## Status
+```bash
+export DJANGO_SECRET_KEY="replace-with-a-long-random-secret"
+export DJANGO_DEBUG="true"
+export DJANGO_ALLOWED_HOSTS="localhost,127.0.0.1,testserver"
+export POSTGRES_DB="sautipay"
+export POSTGRES_USER="sautipay"
+export POSTGRES_PASSWORD="your-local-database-password"
+export POSTGRES_HOST="localhost"
+export POSTGRES_PORT="5432"
 
-This is an actively developed prototype. Features not present in the code are not claimed as implemented. Deployment is intentionally deferred until implementation and verification are complete.
+python -m venv .venv
+. .venv/bin/activate
+pip install -r backend/requirements.txt
+cd backend
+python manage.py migrate --settings=config.settings
+python manage.py runserver --settings=config.settings
+python manage.py test health ledger --settings=config.settings
+```
+
+## API endpoints
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/api/v1/auth/register/` | Create a user, TZS sandbox wallet, and token |
+| POST | `/api/v1/auth/token/` | Authenticate and rotate the user's API token |
+| POST | `/api/v1/auth/logout/` | Revoke the current API token |
+| GET | `/api/v1/wallet/` | Read the authenticated user's wallet |
+| GET | `/api/v1/transfers/` | Read the authenticated user's transfer history |
+| POST | `/api/v1/transfers/` | Create an atomic sandbox transfer; requires `Idempotency-Key` |
+
+## Safety boundaries and production blockers
+
+- Voice recognition is an input method, not identity verification.
+- Do not enter real credentials, PINs, card details, or banking information.
+- All transfers in this repository are internal sandbox ledger movements.
+- No payment provider, bank, mobile-money API, card processor, settlement flow, or live-money reconciliation is connected.
+- Before any real-money pilot: select and contract an authorized payment provider; implement signed webhook verification, provider-side idempotency, settlement and reversal handling, dispute workflows, operational reconciliation, monitoring/alerting, backups and restore drills, independent security testing, privacy/legal review, and provider certification.
+- Production deployment also requires managed secrets, HTTPS, restricted database access, monitoring, incident response, and a reviewed operational runbook.
+
+## Project status
+
+The web prototype and sandbox API are under active development. CI passing does not constitute a production-readiness or payment-provider certification. Deployment and live payment activation remain intentionally deferred until the external dependencies and controls above are completed and verified.
