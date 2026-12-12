@@ -10,9 +10,9 @@ function normalizeCommand(input: string): string {
   return input
     .normalize("NFKC")
     .toLocaleLowerCase()
-    .trim()
     .replace(/[.,!?;:]+/g, " ")
-    .replace(/\s+/g, " ");
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** Maps supported English and Kiswahili phrases to safe, read-only intents. */
