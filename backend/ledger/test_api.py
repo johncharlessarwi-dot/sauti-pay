@@ -48,15 +48,26 @@ class RegistrationApiTests(APITestCase):
         self.assertEqual(response.data["balance"], "0.00")
         self.assertEqual(response.data["mode"], "sandbox")
 
-    def test_login_returns_existing_token_for_valid_credentials(self):
+    def test_login_rotates_token_for_valid_credentials(self):
         user = get_user_model().objects.create_user(username="login-user", password="StrongPass!2026")
-        token = Token.objects.create(user=user)
+        old_token = Token.objects.create(user=user)
         response = self.client.post("/api/v1/auth/token/", {
             "username": "login-user",
             "password": "StrongPass!2026",
         }, format="json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["token"], token.key)
+        self.assertNotEqual(response.data["token"], old_token.key)
+        self.assertFalse(Token.objects.filter(pk=old_token.pk).exists())
+        self.assertTrue(Token.objects.filter(user=user, key=response.data["token"]).exists())
+
+    def test_login_rejects_invalid_credentials(self):
+        user = get_user_model().objects.create_user(username="wrong-password-user", password="StrongPass!2026")
+        response = self.client.post("/api/v1/auth/token/", {
+            "username": user.username,
+            "password": "incorrect-password",
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(Token.objects.filter(user=user).exists())
 
     def test_expired_token_is_rejected_and_revoked(self):
         user = get_user_model().objects.create_user(username="expired-user", password="StrongPass!2026")
