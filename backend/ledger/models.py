@@ -7,6 +7,13 @@ from django.db import models
 from django.db.models import Q
 
 
+class AccountQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        if "opening_balance" in kwargs:
+            raise ValidationError("Opening balances are immutable.")
+        return super().update(**kwargs)
+
+
 class Account(models.Model):
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
@@ -16,7 +23,9 @@ class Account(models.Model):
     owner = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="wallet")
     account_number = models.CharField(max_length=24, unique=True)
     balance = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    opening_balance = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     currency = models.CharField(max_length=3, default="TZS")
+    objects = AccountQuerySet.as_manager()
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.ACTIVE)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -24,8 +33,19 @@ class Account(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(balance__gte=0), name="ledger_account_balance_nonnegative"),
+            models.CheckConstraint(condition=Q(opening_balance__gte=0), name="ledger_account_opening_balance_nonnegative"),
             models.CheckConstraint(condition=Q(currency="TZS"), name="ledger_account_currency_tzs"),
         ]
+
+    def save(self, *args, **kwargs):
+        if self._state.adding:
+            if self.opening_balance == 0 and self.balance != 0:
+                self.opening_balance = self.balance
+        else:
+            existing_opening_balance = type(self).objects.filter(pk=self.pk).values_list("opening_balance", flat=True).first()
+            if existing_opening_balance is not None and existing_opening_balance != self.opening_balance:
+                raise ValidationError("Opening balances are immutable.")
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.account_number} ({self.currency})"
