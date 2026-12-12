@@ -1,4 +1,8 @@
+import json
 from decimal import Decimal
+from io import StringIO
+
+from django.core.management import call_command, CommandError
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -141,3 +145,43 @@ class SandboxTransferTests(TestCase):
     def test_rejects_missing_idempotency_key(self):
         with self.assertRaises(ValidationError):
             self.transfer(idempotency_key=" ")
+
+    def test_reconciliation_command_accepts_a_balanced_transfer(self):
+        self.transfer()
+        output = StringIO()
+
+        call_command("reconcile_ledger", "--fail-on-issues", stdout=output)
+
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["status"], "ok")
+        self.assertEqual(report["checked_transfers"], 1)
+        self.assertEqual(report["issues"], [])
+
+    def test_reconciliation_command_detects_account_balance_drift(self):
+        self.transfer()
+        Account.objects.filter(pk=self.sender.pk).update(balance=Decimal("1.00"))
+        output = StringIO()
+
+        with self.assertRaises(CommandError):
+            call_command("reconcile_ledger", "--fail-on-issues", stdout=output)
+
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["status"], "failed")
+        self.assertTrue(any(
+            issue["type"] == "account_balance_mismatch"
+            and issue["account_number"] == self.sender.account_number
+            for issue in report["issues"]
+        ))
+
+    def test_reconciliation_reports_untracked_opening_balances_as_warnings(self):
+        output = StringIO()
+
+        call_command("reconcile_ledger", stdout=output)
+
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["status"], "ok")
+        self.assertEqual(len(report["warnings"]), 2)
+        self.assertTrue(all(
+            warning["type"] == "untracked_opening_balance"
+            for warning in report["warnings"]
+        ))
