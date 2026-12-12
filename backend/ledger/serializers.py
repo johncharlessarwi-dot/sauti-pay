@@ -45,3 +45,16 @@ class RegisterSerializer(serializers.Serializer):
     def validate_password(self, value):
         validate_password(value)
         return value
+
+
+from .models import AuditEvent
+
+
+class AuditEventSerializer(serializers.ModelSerializer):
+    actor_username = serializers.CharField(source="actor.username", read_only=True, allow_null=True)
+    transfer_reference = serializers.CharField(source="transfer.reference", read_only=True, allow_null=True)
+
+    class Meta:
+        model = AuditEvent
+        fields = ["id", "event_type", "actor_username", "transfer_reference", "metadata", "created_at"]
+        read_only_fields = fields
