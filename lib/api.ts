@@ -31,6 +31,9 @@ export function register(input: { username: string; email: string; password: str
 export function login(input: { username: string; password: string }) {
   return request<{ token: string }>("/api/v1/auth/token/", { method: "POST", body: JSON.stringify(input) });
 }
+export function logout(token: string) {
+  return request<void>("/api/v1/auth/logout/", { method: "POST" }, token);
+}
 export function getWallet(token: string) { return request<Wallet>("/api/v1/wallet/", {}, token); }
 export function getTransfers(token: string) { return request<Transfer[]>("/api/v1/transfers/", {}, token); }
 export function sendSandboxTransfer(token: string, input: { recipient_account: string; amount: string; narration?: string }, idempotencyKey: string) {
