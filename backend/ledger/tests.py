@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 from io import StringIO
 
@@ -151,7 +152,7 @@ class SandboxTransferTests(TestCase):
 
         call_command("reconcile_ledger", "--fail-on-issues", stdout=output)
 
-        report = __import__("json").loads(output.getvalue())
+        report = json.loads(output.getvalue())
         self.assertEqual(report["status"], "ok")
         self.assertEqual(report["checked_transfers"], 1)
         self.assertEqual(report["issues"], [])
