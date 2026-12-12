@@ -165,7 +165,7 @@ class SandboxTransferTests(TestCase):
         with self.assertRaises(CommandError):
             call_command("reconcile_ledger", "--fail-on-issues", stdout=output)
 
-        report = __import__("json").loads(output.getvalue())
+        report = json.loads(output.getvalue())
         self.assertEqual(report["status"], "failed")
         self.assertTrue(any(
             issue["type"] == "account_balance_mismatch"
@@ -178,7 +178,7 @@ class SandboxTransferTests(TestCase):
 
         call_command("reconcile_ledger", stdout=output)
 
-        report = __import__("json").loads(output.getvalue())
+        report = json.loads(output.getvalue())
         self.assertEqual(report["status"], "ok")
         self.assertEqual(len(report["warnings"]), 2)
         self.assertTrue(all(
