@@ -45,9 +45,6 @@ class Command(BaseCommand):
                     "entry_count": len(entries),
                 })
 
-        totals = LedgerEntry.objects.aggregate(
-            debits=Sum("amount", filter=None)  # Replaced below with explicit direction queries.
-        )
         debit_total = LedgerEntry.objects.filter(
             direction=LedgerEntry.Direction.DEBIT
         ).aggregate(total=Sum("amount"))["total"] or 0
