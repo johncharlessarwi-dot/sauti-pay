@@ -2,7 +2,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import secrets
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 
 from .models import Account, LedgerEntry, Transfer
 
@@ -33,6 +33,15 @@ def create_sandbox_transfer(*, sender_id, recipient_number, amount, idempotency_
     if not isinstance(recipient_number, str) or not recipient_number.strip():
         raise ValidationError("Recipient account number is required.")
 
+    # Account row locks alone do not serialize the same key when concurrent
+    # requests target different accounts. A transaction-scoped PostgreSQL
+    # advisory lock makes the idempotency key the serialization boundary.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            [idempotency_key],
+        )
+
     existing = Transfer.objects.filter(idempotency_key=idempotency_key).first()
     if existing:
         if existing.sender_id != sender_id or existing.recipient.account_number != recipient_number or existing.amount != amount:
@@ -51,7 +60,7 @@ def create_sandbox_transfer(*, sender_id, recipient_number, amount, idempotency_
     }
     sender = locked.get(sender_id)
     recipient = locked.get(recipient.pk)
-    # Re-check after acquiring account locks to make concurrent retries idempotent.
+    # Re-check after acquiring account locks to keep the retry path explicit.
     existing = Transfer.objects.filter(idempotency_key=idempotency_key).first()
     if existing:
         if existing.sender_id != sender_id or existing.recipient_id != recipient.pk or existing.amount != amount:
