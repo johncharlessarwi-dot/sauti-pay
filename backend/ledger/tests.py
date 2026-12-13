@@ -7,7 +7,7 @@ from django.core.management import call_command, CommandError
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import connection
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.core.cache import cache
 from rest_framework.test import APIClient
 from django.test.utils import CaptureQueriesContext
@@ -207,24 +207,19 @@ class TransferCreationThrottleTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.sender_user)
 
-    @override_settings(REST_FRAMEWORK={"DEFAULT_THROTTLE_RATES": {"transfer_create": "1/min"}})
     def test_transfer_creation_has_a_dedicated_per_user_rate_limit(self):
         cache.clear()
-        first = self.client.post(
-            "/api/v1/transfers/",
-            {"recipient_account": self.recipient.account_number, "amount": "100.00"},
-            format="json",
-            HTTP_IDEMPOTENCY_KEY="throttle-transfer-1",
-        )
-        second = self.client.post(
-            "/api/v1/transfers/",
-            {"recipient_account": self.recipient.account_number, "amount": "100.00"},
-            format="json",
-            HTTP_IDEMPOTENCY_KEY="throttle-transfer-2",
-        )
+        responses = [
+            self.client.post(
+                "/api/v1/transfers/",
+                {"recipient_account": self.recipient.account_number, "amount": "100.00"},
+                format="json",
+                HTTP_IDEMPOTENCY_KEY=f"throttle-transfer-{attempt}",
+            )
+            for attempt in range(1, 12)
+        ]
 
-        self.assertEqual(first.status_code, 201)
-        self.assertEqual(second.status_code, 429)
+        self.assertEqual([response.status_code for response in responses], [201] * 10 + [429])
         self.sender.refresh_from_db()
-        self.assertEqual(self.sender.balance, Decimal("4900.00"))
-        self.assertEqual(Transfer.objects.count(), 1)
+        self.assertEqual(self.sender.balance, Decimal("4000.00"))
+        self.assertEqual(Transfer.objects.count(), 10)
