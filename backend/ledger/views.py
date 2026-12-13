@@ -88,6 +88,14 @@ class WalletView(APIView):
 class TransferListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
+    def get_throttles(self):
+        # Wallet reads use the normal authenticated-user limit; money-moving
+        # sandbox requests receive a stricter, dedicated per-user limit.
+        if self.request.method == "POST":
+            self.throttle_scope = "transfer_create"
+            self.throttle_classes = [ScopedRateThrottle]
+        return super().get_throttles()
+
     def get(self, request):
         try:
             account = request.user.wallet

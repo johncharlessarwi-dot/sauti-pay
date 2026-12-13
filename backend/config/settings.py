@@ -74,6 +74,7 @@ REST_FRAMEWORK = {
         "user": "120/min",
         "registration": "5/hour",
         "login": "10/hour",
+        "transfer_create": "10/min",
     },
 }
 
