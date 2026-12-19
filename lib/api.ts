@@ -16,7 +16,15 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
   if (options.body) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Token ${token}`);
   const response = await fetch(`${apiBase}${path}`, { ...options, headers, cache: "no-store" });
-  const payload = await response.json().catch(() => ({}));
+  const responseText = await response.text();
+  let payload: unknown = {};
+  if (responseText) {
+    try {
+      payload = JSON.parse(responseText);
+    } catch {
+      if (response.ok) throw new Error("Server returned an invalid JSON response.");
+    }
+  }
   if (!response.ok) {
     const data = payload as ApiError;
     const detail = Array.isArray(data.detail) ? data.detail.join(" ") : data.detail;

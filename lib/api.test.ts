@@ -41,6 +41,15 @@ describe("SAUTI PAY API client", () => {
     expect(new Headers(fetchMock.mock.calls[0][1].headers).get("Authorization")).toBe("Token session-token");
   });
 
+  it("rejects malformed JSON from successful API responses", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SAUTI_PAY_API_URL", "https://api.example.test");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>proxy error</html>", {
+      status: 200,
+      headers: { "Content-Type": "text/html" },
+    })));
+    await expect(getWallet("token")).rejects.toThrow("invalid JSON response");
+  });
+
   it("surfaces API validation errors", async () => {
     vi.stubEnv("NEXT_PUBLIC_SAUTI_PAY_API_URL", "https://api.example.test");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: "Insufficient funds." }), { status: 400 })));
