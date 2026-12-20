@@ -4,6 +4,7 @@ from .views import AuditEventListView, TransferListCreateView, WalletStatementEx
 
 urlpatterns = [
     path("wallet/", WalletView.as_view(), name="wallet"),
-    path("transfers/export/", WalletStatementExportView.as_view(), name="wallet-statement-export"),\n    path("transfers/", TransferListCreateView.as_view(), name="transfers"),
+    path("transfers/export/", WalletStatementExportView.as_view(), name="wallet-statement-export"),
+    path("transfers/", TransferListCreateView.as_view(), name="transfers"),
     path("admin/audit-events/", AuditEventListView.as_view(), name="audit-events"),
 ]
