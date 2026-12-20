@@ -1,3 +1,4 @@
+import csv
 import json
 from decimal import Decimal
 from io import StringIO
@@ -223,3 +224,68 @@ class TransferCreationThrottleTests(TestCase):
         self.sender.refresh_from_db()
         self.assertEqual(self.sender.balance, Decimal("4000.00"))
         self.assertEqual(Transfer.objects.count(), 10)
+
+
+class WalletStatementExportTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.owner = user_model.objects.create_user(username="statement-owner", password="test-pass-123")
+        self.counterparty = user_model.objects.create_user(username="statement-counterparty", password="test-pass-123")
+        self.other_sender = user_model.objects.create_user(username="statement-other-sender", password="test-pass-123")
+        self.other_recipient = user_model.objects.create_user(username="statement-other-recipient", password="test-pass-123")
+        self.wallet = Account.objects.create(owner=self.owner, account_number="SPSTATEMENT1", balance=Decimal("1000.00"))
+        self.counterparty_wallet = Account.objects.create(owner=self.counterparty, account_number="SPSTATEMENT2", balance=Decimal("0.00"))
+        self.other_sender_wallet = Account.objects.create(owner=self.other_sender, account_number="SPSTATEMENT3", balance=Decimal("500.00"))
+        self.other_recipient_wallet = Account.objects.create(owner=self.other_recipient, account_number="SPSTATEMENT4", balance=Decimal("0.00"))
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.owner)
+
+    def create_transfer(self, sender, recipient, key, narration=""):
+        return create_sandbox_transfer(
+            sender_id=sender.pk,
+            recipient_number=recipient.account_number,
+            amount="25.00",
+            idempotency_key=key,
+            narration=narration,
+        )[0]
+
+    def test_export_contains_only_the_authenticated_wallet_activity(self):
+        outgoing = self.create_transfer(
+            self.wallet, self.counterparty_wallet, "statement-outgoing",
+            narration='=HYPERLINK("https://example.invalid")',
+        )
+        incoming = self.create_transfer(
+            self.other_sender_wallet, self.wallet, "statement-incoming",
+            narration="Salary",
+        )
+        self.create_transfer(
+            self.other_sender_wallet, self.other_recipient_wallet, "statement-unrelated",
+            narration="Private transfer",
+        )
+
+        response = self.client.get("/api/v1/transfers/export/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        self.assertIn("attachment;", response["Content-Disposition"])
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        content = b"".join(response.streaming_content).decode("utf-8")
+        records = list(csv.DictReader(StringIO(content)))
+
+        self.assertEqual({row["reference"] for row in records}, {outgoing.reference, incoming.reference})
+        by_reference = {row["reference"]: row for row in records}
+        self.assertEqual(by_reference[outgoing.reference]["direction"], "debit")
+        self.assertEqual(by_reference[outgoing.reference]["counterparty_account"], self.counterparty_wallet.account_number)
+        self.assertEqual(by_reference[outgoing.reference]["narration"], '\'=HYPERLINK("https://example.invalid")')
+        self.assertEqual(by_reference[incoming.reference]["direction"], "credit")
+        self.assertEqual(by_reference[incoming.reference]["counterparty_account"], self.other_sender_wallet.account_number)
+
+    def test_export_requires_authentication(self):
+        response = APIClient().get("/api/v1/transfers/export/")
+        self.assertEqual(response.status_code, 401)
+
+    def test_export_returns_not_found_when_user_has_no_wallet(self):
+        user = get_user_model().objects.create_user(username="statement-no-wallet", password="test-pass-123")
+        self.client.force_authenticate(user=user)
+        response = self.client.get("/api/v1/transfers/export/")
+        self.assertEqual(response.status_code, 404)
