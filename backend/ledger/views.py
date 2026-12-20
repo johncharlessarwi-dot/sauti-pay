@@ -104,6 +104,8 @@ class _CSVBuffer:
 
 class WalletStatementExportView(APIView):
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "statement_export"
 
     def get(self, request):
         try:
