@@ -51,10 +51,12 @@ class ApiCorsTests(SimpleTestCase):
         self.assertIn("idempotency-key", allowed_headers)
         self.assertNotIn("Access-Control-Allow-Credentials", response.headers)
 
-    def test_unlisted_origin_is_not_granted_cors_access(self):
+    @patch("health.views.connection.ensure_connection")
+    def test_unlisted_origin_is_not_granted_cors_access(self, ensure_connection):
         response = Client().get(
             "/api/v1/health/",
             HTTP_ORIGIN="https://untrusted.example.test",
         )
 
         self.assertNotIn("Access-Control-Allow-Origin", response)
+        ensure_connection.assert_called_once()
