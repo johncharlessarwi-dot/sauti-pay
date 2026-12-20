@@ -289,3 +289,13 @@ class WalletStatementExportTests(TestCase):
         self.client.force_authenticate(user=user)
         response = self.client.get("/api/v1/transfers/export/")
         self.assertEqual(response.status_code, 404)
+
+
+    def test_export_has_a_dedicated_per_user_rate_limit(self):
+        cache.clear()
+        responses = [
+            self.client.get("/api/v1/transfers/export/")
+            for _ in range(6)
+        ]
+
+        self.assertEqual([response.status_code for response in responses], [200] * 5 + [429])
