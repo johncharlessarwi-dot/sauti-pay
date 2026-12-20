@@ -75,7 +75,8 @@ The reconciliation command uses each account's immutable opening balance as its 
 | POST | `/api/v1/auth/token/` | Authenticate and rotate the user's API token |
 | POST | `/api/v1/auth/logout/` | Revoke the current API token |
 | GET | `/api/v1/wallet/` | Read the authenticated user's wallet |
-| GET | `/api/v1/transfers/` | Read the authenticated user's transfer history (latest 100) |\n| GET | `/api/v1/transfers/export/` | Download a private CSV statement for the authenticated wallet |
+| GET | `/api/v1/transfers/` | Read the authenticated user's transfer history (latest 100) |
+| GET | `/api/v1/transfers/export/` | Download a private CSV statement for the authenticated wallet |
 | POST | `/api/v1/transfers/` | Create an atomic sandbox transfer; requires `Idempotency-Key` |
 | GET | `/api/v1/admin/audit-events/?limit=100` | Read recent audit events; Django staff permission required |
 
