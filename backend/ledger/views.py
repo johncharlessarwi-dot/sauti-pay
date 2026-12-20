@@ -92,7 +92,7 @@ class WalletView(APIView):
 def _safe_csv_cell(value):
     """Prevent spreadsheet formula execution from user-controlled text."""
     text_value = "" if value is None else str(value)
-    if text_value.lstrip(" \\t\\r\\n").startswith(("=", "+", "-", "@")):
+    if text_value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
         return "'" + text_value
     return text_value
 
