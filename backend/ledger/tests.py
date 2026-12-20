@@ -276,7 +276,7 @@ class WalletStatementExportTests(TestCase):
         by_reference = {row["reference"]: row for row in records}
         self.assertEqual(by_reference[outgoing.reference]["direction"], "debit")
         self.assertEqual(by_reference[outgoing.reference]["counterparty_account"], self.counterparty_wallet.account_number)
-        self.assertEqual(by_reference[outgoing.reference]["narration"], '\'=HYPERLINK("https://example.invalid")')
+        self.assertEqual(by_reference[outgoing.reference]["narration"], "'=HYPERLINK(\"https://example.invalid\")")
         self.assertEqual(by_reference[incoming.reference]["direction"], "credit")
         self.assertEqual(by_reference[incoming.reference]["counterparty_account"], self.other_sender_wallet.account_number)
 
