@@ -289,3 +289,34 @@ class WalletStatementExportTests(TestCase):
         self.client.force_authenticate(user=user)
         response = self.client.get("/api/v1/transfers/export/")
         self.assertEqual(response.status_code, 404)
+
+
+    def test_export_has_a_dedicated_per_user_rate_limit(self):
+        cache.clear()
+        responses = [
+            self.client.get("/api/v1/transfers/export/")
+            for _ in range(6)
+        ]
+
+        self.assertEqual([response.status_code for response in responses], [200] * 5 + [429])
+
+
+    def test_export_throttle_is_isolated_per_user(self):
+        cache.clear()
+        for _ in range(5):
+            self.assertEqual(self.client.get("/api/v1/transfers/export/").status_code, 200)
+        self.assertEqual(self.client.get("/api/v1/transfers/export/").status_code, 429)
+
+        other_user = get_user_model().objects.create_user(
+            username="statement-other-exporter",
+            password="test-pass-123",
+        )
+        Account.objects.create(
+            owner=other_user,
+            account_number="SPEXPORTOTHER1",
+            balance=Decimal("0.00"),
+        )
+        other_client = APIClient()
+        other_client.force_authenticate(user=other_user)
+
+        self.assertEqual(other_client.get("/api/v1/transfers/export/").status_code, 200)
