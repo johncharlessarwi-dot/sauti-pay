@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getWallet, login, logout, register, sendSandboxTransfer } from "./api";
+import { getWallet, getWalletStatement, login, logout, register, sendSandboxTransfer } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -54,5 +54,35 @@ describe("SAUTI PAY API client", () => {
     vi.stubEnv("NEXT_PUBLIC_SAUTI_PAY_API_URL", "https://api.example.test");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: "Insufficient funds." }), { status: 400 })));
     await expect(getWallet("token")).rejects.toThrow("Insufficient funds.");
+  });
+});
+
+
+describe("wallet statement export", () => {
+  it("requests a private CSV with the current API token", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SAUTI_PAY_API_URL", "https://api.example.test/");
+    const fetchMock = vi.fn().mockResolvedValue(new Response("reference,amount\\nREF-1,100.00", {
+      status: 200,
+      headers: { "Content-Type": "text/csv; charset=utf-8" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const statement = await getWalletStatement("wallet-token");
+
+    expect(statement).toBeInstanceOf(Blob);
+    expect(await statement.text()).toContain("REF-1");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.example.test/api/v1/transfers/export/",
+      expect.objectContaining({ cache: "no-store" }),
+    );
+    const headers = new Headers(fetchMock.mock.calls[0][1].headers);
+    expect(headers.get("Accept")).toBe("text/csv");
+    expect(headers.get("Authorization")).toBe("Token wallet-token");
+  });
+
+  it("surfaces authentication failures for statement downloads", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SAUTI_PAY_API_URL", "https://api.example.test");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: "Invalid token." }), { status: 401 })));
+    await expect(getWalletStatement("expired-token")).rejects.toThrow("Invalid token.");
   });
 });
