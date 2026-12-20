@@ -47,3 +47,28 @@ export function getTransfers(token: string) { return request<Transfer[]>("/api/v
 export function sendSandboxTransfer(token: string, input: { recipient_account: string; amount: string; narration?: string }, idempotencyKey: string) {
   return request<{ transfer: Transfer; created: boolean; mode: "sandbox" }>("/api/v1/transfers/", { method: "POST", headers: { "Idempotency-Key": idempotencyKey }, body: JSON.stringify(input) }, token);
 }
+
+
+export async function getWalletStatement(token: string): Promise<Blob> {
+  const apiBase = getApiBase();
+  if (!apiBase) throw new Error("API URL haijawekwa. Weka NEXT_PUBLIC_SAUTI_PAY_API_URL.");
+  const response = await fetch(`${apiBase}/api/v1/transfers/export/`, {
+    headers: {
+      Accept: "text/csv",
+      Authorization: `Token ${token}`,
+    },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    let detail = `Imeshindikana kupakua taarifa (HTTP ${response.status}).`;
+    try {
+      const payload = await response.json() as ApiError;
+      const message = Array.isArray(payload.detail) ? payload.detail.join(" ") : payload.detail;
+      if (typeof message === "string") detail = message;
+    } catch {
+      // Keep the safe status-based message when the API error is not JSON.
+    }
+    throw new Error(detail);
+  }
+  return response.blob();
+}

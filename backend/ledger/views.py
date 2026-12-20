@@ -1,6 +1,10 @@
+import csv
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
+from django.http import StreamingHttpResponse
 import secrets
 from rest_framework import status
 from rest_framework.authtoken.views import ObtainAuthToken
@@ -83,6 +87,61 @@ class WalletView(APIView):
             "status": account.status,
             "mode": "sandbox",
         })
+
+
+def _safe_csv_cell(value):
+    """Prevent spreadsheet formula execution from user-controlled text."""
+    text_value = "" if value is None else str(value)
+    if text_value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
+        return "'" + text_value
+    return text_value
+
+
+class _CSVBuffer:
+    def write(self, value):
+        return value
+
+
+class WalletStatementExportView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        try:
+            account = request.user.wallet
+        except Account.DoesNotExist:
+            return Response({"detail": "Wallet account is not configured."}, status=status.HTTP_404_NOT_FOUND)
+
+        transfers = (
+            Transfer.objects.filter(Q(sender=account) | Q(recipient=account))
+            .select_related("sender", "recipient")
+            .order_by("-created_at", "-pk")
+        )
+
+        def rows():
+            writer = csv.writer(_CSVBuffer())
+            yield writer.writerow([
+                "reference", "created_at", "direction", "counterparty_account",
+                "amount", "currency", "status", "narration",
+            ])
+            for transfer in transfers.iterator(chunk_size=500):
+                is_debit = transfer.sender_id == account.pk
+                counterparty = transfer.recipient if is_debit else transfer.sender
+                yield writer.writerow([
+                    _safe_csv_cell(transfer.reference),
+                    _safe_csv_cell(transfer.created_at.isoformat()),
+                    "debit" if is_debit else "credit",
+                    _safe_csv_cell(counterparty.account_number),
+                    _safe_csv_cell(transfer.amount),
+                    _safe_csv_cell(transfer.currency),
+                    _safe_csv_cell(transfer.status),
+                    _safe_csv_cell(transfer.narration),
+                ])
+
+        response = StreamingHttpResponse(rows(), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="sauti-pay-wallet-statement.csv"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
 
 class TransferListCreateView(APIView):

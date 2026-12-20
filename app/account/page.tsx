@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { getTransfers, getWallet, login, logout, register, sendSandboxTransfer, type Transfer, type Wallet } from "@/lib/api";
+import { getTransfers, getWallet, getWalletStatement, login, logout, register, sendSandboxTransfer, type Transfer, type Wallet } from "@/lib/api";
 import { parseVoiceCommand } from "@/lib/voice-commands";
 
 type Session = { token: string; username: string };
@@ -171,6 +171,28 @@ export default function AccountPage() {
     } finally { setBusy(false); }
   }
 
+  async function downloadStatement() {
+    if (!session) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const blob = await getWalletStatement(session.token);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "sauti-pay-wallet-statement.csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice("Taarifa ya akaunti imepakuliwa.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Imeshindikana kupakua taarifa ya akaunti.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function signOut() {
     if (!session) return;
     setBusy(true);
@@ -230,7 +252,7 @@ export default function AccountPage() {
         </form>
       </section>
       <section className="card" id="api-transfer-history" tabIndex={-1} style={{ padding: 24 }}>
-        <div className="card-head"><h2>Historia ya miamala</h2><button type="button" disabled={busy} onClick={() => refresh(session.token).catch(e => setNotice(e.message))}>Sasisha</button></div>
+        <div className="card-head"><h2>Historia ya miamala</h2><div className="top-actions"><button type="button" disabled={busy} onClick={() => refresh(session.token).catch(e => setNotice(e.message))}>Sasisha</button><button type="button" disabled={busy} onClick={downloadStatement}>Pakua CSV</button></div></div>
         {history.length ? <ul>{history.map(item => <li key={item.id}><span className="transaction-description"><b>{item.reference}</b><small>{item.sender_account} → {item.recipient_account} · {new Date(item.created_at).toLocaleString()}</small></span><strong>TZS {Number(item.amount).toLocaleString("en-US", { minimumFractionDigits: 2 })}</strong></li>)}</ul> : <p className="muted">Hakuna miamala iliyorekodiwa kwenye akaunti hii.</p>}
       </section>
     </div>}
