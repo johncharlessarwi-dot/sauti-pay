@@ -1,3 +1,6 @@
+from unittest.mock import patch
+
+from django.db import OperationalError
 from django.test import Client, SimpleTestCase, override_settings
 from rest_framework.test import APIRequestFactory
 
@@ -6,12 +9,27 @@ from .views import HealthView
 
 @override_settings(ROOT_URLCONF="health.tests_urls")
 class HealthEndpointTests(SimpleTestCase):
-    def test_health_endpoint_returns_sandbox_status(self):
+    @patch("health.views.connection.ensure_connection")
+    def test_health_endpoint_reports_database_readiness(self, ensure_connection):
         request = APIRequestFactory().get("/api/v1/health/")
         response = HealthView.as_view()(request)
+
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["status"], "ok")
         self.assertEqual(response.data["mode"], "sandbox")
+        self.assertEqual(response.data["checks"]["database"], "available")
+        ensure_connection.assert_called_once()
+
+    @patch("health.views.connection.ensure_connection", side_effect=OperationalError("database unavailable"))
+    def test_health_endpoint_returns_503_when_database_is_unavailable(self, ensure_connection):
+        request = APIRequestFactory().get("/api/v1/health/")
+        response = HealthView.as_view()(request)
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data["status"], "degraded")
+        self.assertEqual(response.data["checks"]["database"], "unavailable")
+        self.assertNotIn("database unavailable", str(response.data))
+        ensure_connection.assert_called_once()
 
 
 @override_settings(CORS_ALLOWED_ORIGINS=["https://frontend.example.test"])
