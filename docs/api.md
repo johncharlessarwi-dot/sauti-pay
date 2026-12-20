@@ -6,7 +6,7 @@ All endpoints are rooted at `/api/v1/`. Responses are JSON. The API is a sandbox
 
 `GET /api/v1/health/`
 
-Public readiness response. A healthy response identifies the service mode as `sandbox`.
+Public readiness response. The endpoint opens a database connection before reporting healthy status. A healthy response returns HTTP 200 with `checks.database: available`; a database outage returns HTTP 503 with a generic degraded response and no connection details. The service mode remains `sandbox`.
 
 ## Register
 
