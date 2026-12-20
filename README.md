@@ -12,6 +12,7 @@ Voice-first accessible transaction prototype with a Next.js web interface and a 
 - Typed command fallback for balance and transaction-history intents.
 - Local-only demo balance and simulated transfer experience.
 - Django REST API for account registration, login, logout, wallet reads, transfer creation, and transfer history.
+- Database-aware health readiness endpoint that returns HTTP 503 when PostgreSQL cannot be reached, without exposing database error details.
 - PostgreSQL-backed TZS wallet accounts, atomic sandbox transfers, immutable ledger entries, and non-negative balance constraints.
 - Idempotency-key validation and PostgreSQL advisory locking to serialize duplicate transfer requests.
 - 30-day API token expiry, token revocation on expiry, token rotation on successful login, logout revocation, and scoped login/registration throttles.
