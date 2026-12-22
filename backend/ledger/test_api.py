@@ -228,3 +228,56 @@ class AuditEventAdminApiTests(APITestCase):
             with self.subTest(limit=value):
                 response = self.client.get(f"/api/v1/admin/audit-events/?limit={value}")
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+
+class WalletStatementExportApiTests(APITestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        sender = user_model.objects.create_user(username="statement-sender", password="StrongPass!2026")
+        recipient = user_model.objects.create_user(username="statement-recipient", password="StrongPass!2026")
+        unrelated = user_model.objects.create_user(username="statement-unrelated", password="StrongPass!2026")
+        self.sender = Account.objects.create(owner=sender, account_number="STATEMENT-SENDER", balance=Decimal("5000.00"))
+        self.recipient = Account.objects.create(owner=recipient, account_number="STATEMENT-RECIPIENT", balance=Decimal("0.00"))
+        self.unrelated = Account.objects.create(owner=unrelated, account_number="STATEMENT-UNRELATED", balance=Decimal("0.00"))
+        self.sender_token = Token.objects.create(user=sender)
+        self.recipient_token = Token.objects.create(user=recipient)
+
+    def test_statement_is_private_and_sanitizes_formula_like_narration(self):
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.sender_token.key)
+        transfer = self.client.post(
+            "/api/v1/transfers/",
+            {
+                "recipient_account": self.recipient.account_number,
+                "amount": "250.00",
+                "narration": "=HYPERLINK(\"https://example.test\",\"open\")",
+            },
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="statement-csv-security-001",
+        )
+        self.assertEqual(transfer.status_code, status.HTTP_201_CREATED)
+        reference = transfer.data["transfer"]["reference"]
+        unrelated_transfer = self.client.post(
+            "/api/v1/transfers/",
+            {"recipient_account": self.unrelated.account_number, "amount": "100.00"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="statement-csv-unrelated-002",
+        )
+        self.assertEqual(unrelated_transfer.status_code, status.HTTP_201_CREATED)
+        unrelated_reference = unrelated_transfer.data["transfer"]["reference"]
+
+        response = self.client.get("/api/v1/transfers/export/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("private, no-store", response["Cache-Control"])
+        self.assertIn("attachment;", response["Content-Disposition"])
+        csv_content = b"".join(response.streaming_content).decode("utf-8")
+        self.assertIn(reference, csv_content)
+        self.assertIn("'=HYPERLINK(", csv_content)
+        self.assertNotIn("\n=HYPERLINK(", csv_content)
+
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.recipient_token.key)
+        recipient_response = self.client.get("/api/v1/transfers/export/")
+        recipient_csv = b"".join(recipient_response.streaming_content).decode("utf-8")
+        self.assertIn(reference, recipient_csv)
+        self.assertNotIn(unrelated_reference, recipient_csv)
