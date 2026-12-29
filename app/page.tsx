@@ -13,6 +13,9 @@ const copy = {
 export default function Home() {
   const [language, setLanguage] = useState<Language>("sw");
   const [balance, setBalance] = useState(250000);
+  const [balanceVisible, setBalanceVisible] = useState(true);
+  const [activityFilter, setActivityFilter] = useState<"all" | "credit" | "debit">("all");
+  const [activityQuery, setActivityQuery] = useState("");
   const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("10000");
   const [message, setMessage] = useState("");
@@ -25,6 +28,7 @@ export default function Home() {
   const t = copy[language];
   const SpeechRecognition = typeof window !== "undefined" ? ((window as Window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition ?? (window as Window & { webkitSpeechRecognition?: new () => SpeechRecognitionLike }).webkitSpeechRecognition) : undefined;
   const balanceText = useMemo(() => formatTzs(balance), [balance]);
+  const visibleTransactions = useMemo(() => transactions.filter((item) => (activityFilter === "all" || item.kind === activityFilter) && item.description.toLowerCase().includes(activityQuery.trim().toLowerCase())), [transactions, activityFilter, activityQuery]);
 
   function speak(text: string) {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -68,6 +72,17 @@ export default function Home() {
     }
   }
 
+  function exportActivity() {
+    const rows = [["Date", "Type", "Description", "Amount (TZS)"], ...visibleTransactions.map((item) => [item.createdAt, item.kind, item.description, String(item.amount)])];
+    const csv = rows.map((row) => row.map((value) => '"' + value.replace(/"/g, '""') + '"').join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "sauti-pay-demo-activity.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   function transfer() {
     const value = Number(amount);
     const error = validateDemoTransfer(recipient, value);
@@ -95,7 +110,7 @@ export default function Home() {
       <section className="dashboard">
         <article className="balance card">
           <div className="card-head"><span>{t.balance}</span><span className="chip">TZS</span></div>
-          <p className="amount">{balanceText}</p><p className="muted">{language === "sw" ? "Salio la mfano — si akaunti halisi" : "Sample funds — not a real account"}</p>
+          <div className="balance-value"><p className="amount">{balanceVisible ? balanceText : "••••••"}</p><button type="button" className="visibility-toggle" onClick={() => setBalanceVisible((value) => !value)} aria-label={balanceVisible ? "Hide demo balance" : "Show demo balance"}>{balanceVisible ? "Ficha salio" : "Onyesha salio"}</button></div><p className="muted">{language === "sw" ? "Salio la mfano — si akaunti halisi" : "Sample funds — not a real account"}</p>
           <div className="balance-footer"><span>● {language === "sw" ? "Taarifa za mfano" : "Sample data"}</span><span>•••• 2048</span></div>
         </article>
         <article className="voice card">
@@ -117,7 +132,19 @@ export default function Home() {
         </article>
         <article className="activity card" id="activity" tabIndex={-1}>
           <div className="card-head"><span>{t.history}</span><span className="muted">↗</span></div>
-          <ul>{transactions.map((item) => <li key={item.id}><span className={item.kind === "credit" ? "transaction-icon credit" : "transaction-icon"}>{item.kind === "credit" ? "↓" : "↑"}</span><span className="transaction-description"><b>{item.description}</b><small>{item.createdAt}</small></span><strong className={item.kind === "credit" ? "positive" : ""}>{item.kind === "credit" ? "+" : "−"}{formatTzs(item.amount)}</strong></li>)}</ul>
+          <div className="activity-tools">
+            <label className="sr-only" htmlFor="activity-search">Search activity</label>
+            <input id="activity-search" value={activityQuery} onChange={(event) => setActivityQuery(event.target.value)} placeholder={language === "sw" ? "Tafuta shughuli..." : "Search activity..."} />
+            <div className="activity-filters" aria-label="Filter activity">
+              {(["all", "credit", "debit"] as const).map((filter) => <button key={filter} type="button" aria-pressed={activityFilter === filter} onClick={() => setActivityFilter(filter)}>{filter === "all" ? (language === "sw" ? "Zote" : "All") : filter === "credit" ? (language === "sw" ? "Zilizoingia" : "Credits") : (language === "sw" ? "Zilizotoka" : "Debits")}</button>)}
+            </div>
+            <div className="activity-filters">
+              <button type="button" onClick={exportActivity} disabled={visibleTransactions.length === 0}>{language === "sw" ? "Pakua CSV" : "Export CSV"}</button>
+              <button type="button" onClick={() => { if (window.confirm(language === "sw" ? "Futa historia ya majaribio kwenye kipindi hiki?" : "Clear demo activity in this session?")) setTransactions([]); }}>{language === "sw" ? "Futa historia" : "Clear history"}</button>
+            </div>
+            <p className="fine" role="status">{visibleTransactions.length} / {transactions.length} {language === "sw" ? "shughuli zinaonekana" : "activities shown"}</p>
+          </div>
+          {visibleTransactions.length ? <ul>{visibleTransactions.map((item) => <li key={item.id}><span className={item.kind === "credit" ? "transaction-icon credit" : "transaction-icon"}>{item.kind === "credit" ? "↓" : "↑"}</span><span className="transaction-description"><b>{item.description}</b><small>{item.createdAt}</small></span><strong className={item.kind === "credit" ? "positive" : ""}>{item.kind === "credit" ? "+" : "−"}{formatTzs(item.amount)}</strong></li>)}</ul> : <div className="empty-activity">{language === "sw" ? "Hakuna shughuli zinazolingana na utafutaji wako." : "No activity matches your search."}</div>}
           <p className="fine">{t.note}</p>
         </article>
       </section>
