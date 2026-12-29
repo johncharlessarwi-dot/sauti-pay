@@ -144,7 +144,7 @@ export default function Home() {
             </div>
             <p className="fine" role="status">{visibleTransactions.length} / {transactions.length} {language === "sw" ? "shughuli zinaonekana" : "activities shown"}</p>
           </div>
-          {visibleTransactions.length ? <ul>{visibleTransactions.map((item) => <li key={item.id}><span className={item.kind === "credit" ? "transaction-icon credit" : "transaction-icon"}>{item.kind === "credit" ? "↓" : "↑"}</span><span className="transaction-description"><b>{item.description}</b><small>{item.createdAt}</small></span><strong className={item.kind === "credit" ? "positive" : ""}>{item.kind === "credit" ? "+" : "−"}{formatTzs(item.amount)}</strong></li>)}</ul>
+          {visibleTransactions.length ? <ul>{visibleTransactions.map((item) => <li key={item.id}><span className={item.kind === "credit" ? "transaction-icon credit" : "transaction-icon"}>{item.kind === "credit" ? "↓" : "↑"}</span><span className="transaction-description"><b>{item.description}</b><small>{item.createdAt}</small></span><strong className={item.kind === "credit" ? "positive" : ""}>{item.kind === "credit" ? "+" : "−"}{formatTzs(item.amount)}</strong></li>)}</ul> : <div className="empty-activity">{language === "sw" ? "Hakuna shughuli zinazolingana na utafutaji wako." : "No activity matches your search."}</div>}
           <p className="fine">{t.note}</p>
         </article>
       </section>
