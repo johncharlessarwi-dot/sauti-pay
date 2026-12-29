@@ -72,6 +72,17 @@ export default function Home() {
     }
   }
 
+  function exportActivity() {
+    const rows = [["Date", "Type", "Description", "Amount (TZS)"], ...visibleTransactions.map((item) => [item.createdAt, item.kind, item.description, String(item.amount)])];
+    const csv = rows.map((row) => row.map((value) => '"' + value.replace(/"/g, '""') + '"').join(",")).join("\\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "sauti-pay-demo-activity.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   function transfer() {
     const value = Number(amount);
     const error = validateDemoTransfer(recipient, value);
@@ -121,7 +132,19 @@ export default function Home() {
         </article>
         <article className="activity card" id="activity" tabIndex={-1}>
           <div className="card-head"><span>{t.history}</span><span className="muted">↗</span></div>
-          <ul>{transactions.map((item) => <li key={item.id}><span className={item.kind === "credit" ? "transaction-icon credit" : "transaction-icon"}>{item.kind === "credit" ? "↓" : "↑"}</span><span className="transaction-description"><b>{item.description}</b><small>{item.createdAt}</small></span><strong className={item.kind === "credit" ? "positive" : ""}>{item.kind === "credit" ? "+" : "−"}{formatTzs(item.amount)}</strong></li>)}</ul>
+          <div className="activity-tools">
+            <label className="sr-only" htmlFor="activity-search">Search activity</label>
+            <input id="activity-search" value={activityQuery} onChange={(event) => setActivityQuery(event.target.value)} placeholder={language === "sw" ? "Tafuta shughuli..." : "Search activity..."} />
+            <div className="activity-filters" aria-label="Filter activity">
+              {(["all", "credit", "debit"] as const).map((filter) => <button key={filter} type="button" aria-pressed={activityFilter === filter} onClick={() => setActivityFilter(filter)}>{filter === "all" ? (language === "sw" ? "Zote" : "All") : filter === "credit" ? (language === "sw" ? "Zilizoingia" : "Credits") : (language === "sw" ? "Zilizotoka" : "Debits")}</button>)}
+            </div>
+            <div className="activity-filters">
+              <button type="button" onClick={exportActivity} disabled={visibleTransactions.length === 0}>{language === "sw" ? "Pakua CSV" : "Export CSV"}</button>
+              <button type="button" onClick={() => { if (window.confirm(language === "sw" ? "Futa historia ya majaribio kwenye kipindi hiki?" : "Clear demo activity in this session?")) setTransactions([]); }}>{language === "sw" ? "Futa historia" : "Clear history"}</button>
+            </div>
+            <p className="fine" role="status">{visibleTransactions.length} / {transactions.length} {language === "sw" ? "shughuli zinaonekana" : "activities shown"}</p>
+          </div>
+          {visibleTransactions.length ? <ul>{visibleTransactions.map((item) => <li key={item.id}><span className={item.kind === "credit" ? "transaction-icon credit" : "transaction-icon"}>{item.kind === "credit" ? "↓" : "↑"}</span><span className="transaction-description"><b>{item.description}</b><small>{item.createdAt}</small></span><strong className={item.kind === "credit" ? "positive" : ""}>{item.kind === "credit" ? "+" : "−"}{formatTzs(item.amount)}</strong></li>)}</ul>
           <p className="fine">{t.note}</p>
         </article>
       </section>
