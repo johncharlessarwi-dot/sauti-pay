@@ -74,7 +74,7 @@ export default function Home() {
 
   function exportActivity() {
     const rows = [["Date", "Type", "Description", "Amount (TZS)"], ...visibleTransactions.map((item) => [item.createdAt, item.kind, item.description, String(item.amount)])];
-    const csv = rows.map((row) => row.map((value) => '"' + value.replace(/"/g, '""') + '"').join(",")).join("\\n");
+    const csv = rows.map((row) => row.map((value) => '"' + value.replace(/"/g, '""') + '"').join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
     anchor.href = url;
