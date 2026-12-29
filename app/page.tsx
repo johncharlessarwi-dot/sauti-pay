@@ -13,6 +13,9 @@ const copy = {
 export default function Home() {
   const [language, setLanguage] = useState<Language>("sw");
   const [balance, setBalance] = useState(250000);
+  const [balanceVisible, setBalanceVisible] = useState(true);
+  const [activityFilter, setActivityFilter] = useState<"all" | "credit" | "debit">("all");
+  const [activityQuery, setActivityQuery] = useState("");
   const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("10000");
   const [message, setMessage] = useState("");
@@ -25,6 +28,7 @@ export default function Home() {
   const t = copy[language];
   const SpeechRecognition = typeof window !== "undefined" ? ((window as Window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition ?? (window as Window & { webkitSpeechRecognition?: new () => SpeechRecognitionLike }).webkitSpeechRecognition) : undefined;
   const balanceText = useMemo(() => formatTzs(balance), [balance]);
+  const visibleTransactions = useMemo(() => transactions.filter((item) => (activityFilter === "all" || item.kind === activityFilter) && item.description.toLowerCase().includes(activityQuery.trim().toLowerCase())), [transactions, activityFilter, activityQuery]);
 
   function speak(text: string) {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -95,7 +99,7 @@ export default function Home() {
       <section className="dashboard">
         <article className="balance card">
           <div className="card-head"><span>{t.balance}</span><span className="chip">TZS</span></div>
-          <p className="amount">{balanceText}</p><p className="muted">{language === "sw" ? "Salio la mfano — si akaunti halisi" : "Sample funds — not a real account"}</p>
+          <div className="balance-value"><p className="amount">{balanceVisible ? balanceText : "••••••"}</p><button type="button" className="visibility-toggle" onClick={() => setBalanceVisible((value) => !value)} aria-label={balanceVisible ? "Hide demo balance" : "Show demo balance"}>{balanceVisible ? "Ficha salio" : "Onyesha salio"}</button></div><p className="muted">{language === "sw" ? "Salio la mfano — si akaunti halisi" : "Sample funds — not a real account"}</p>
           <div className="balance-footer"><span>● {language === "sw" ? "Taarifa za mfano" : "Sample data"}</span><span>•••• 2048</span></div>
         </article>
         <article className="voice card">
