@@ -14,3 +14,7 @@
 .empty-activity{padding:22px 12px;text-align:center;color:#9aabba;font-size:12px;border:1px dashed #344a60;border-radius:10px}
 .visibility-toggle:focus-visible,.activity-tools input:focus-visible,.activity-filters button:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
 @media(max-width:420px){.balance-value{align-items:flex-start;flex-direction:column}.activity-filters button{flex:1}}
+
+
+/* Seasonal brand mark: removable after the holiday campaign. */
+.brand-mark{position:relative;isolation:isolate}.brand-mark::after{content:"🎅";position:absolute;top:-13px;right:-12px;z-index:2;font-size:17px;line-height:1;filter:drop-shadow(0 1px 1px #07111f);transform:rotate(12deg);pointer-events:none}
