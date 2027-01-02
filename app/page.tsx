@@ -148,7 +148,7 @@ export default function Home() {
           <p className="fine">{t.note}</p>
         </article>
       </section>
-      <footer><span>© 2026 SAUTI PAY · PROTOTYPE</span><span>{t.nav} · {t.home} · {t.activity} · {t.help}</span></footer>
+      <footer><span>Happy New Year 2027 · © 2027 SAUTI PAY · PROTOTYPE</span><span>{t.nav} · {t.home} · {t.activity} · {t.help}</span></footer>
     </main>
   );
 }
